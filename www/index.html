@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e2217">
+<meta name="color-scheme" content="light dark">
+<title>Anotaí</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="lock" class="lock" hidden></div>
+
+<div id="app" class="app" data-pane="list">
+  <aside id="side" class="side">
+    <div class="brand"><span class="logo">A</span><span>Anotaí</span></div>
+    <button id="btn-new" class="btn-new">＋ Nova nota</button>
+    <input id="search" class="search" type="search" placeholder="Buscar notas…" autocomplete="off">
+    <nav id="nav" class="nav"></nav>
+    <div class="side-foot">
+      <span id="status" class="status">Modo local</span>
+      <button id="btn-conta" class="btn-conta" title="Conta e sincronização">👤 Conta</button>
+    </div>
+  </aside>
+  <div id="scrim" class="scrim"></div>
+
+  <section id="list" class="list">
+    <header class="list-head">
+      <button id="btn-menu" class="icon-btn menu-btn" title="Menu">☰</button>
+      <div><h2 id="list-title">Todas as notas</h2><small id="list-count"></small></div>
+      <button id="btn-new2" class="icon-btn new-btn" title="Nova nota">＋</button>
+    </header>
+    <div id="notes" class="notes"></div>
+  </section>
+
+  <main id="editor" class="editor">
+    <div id="empty" class="empty">
+      <div class="empty-logo">A</div>
+      <p>Escolha uma nota ou crie uma nova.</p>
+    </div>
+    <div id="pane" class="pane" hidden>
+      <div class="ed-top">
+        <button id="btn-back" class="icon-btn back-btn" title="Voltar">←</button>
+        <select id="sel-book" title="Caderno"></select>
+        <input id="tags" class="tags" placeholder="etiquetas, separadas por vírgula">
+        <button id="btn-pin" class="icon-btn" title="Fixar">📌</button>
+        <button id="btn-trash" class="icon-btn" title="Mover para a lixeira">🗑️</button>
+      </div>
+      <div id="trash-bar" class="trash-bar" hidden>
+        Esta nota está na lixeira.
+        <button id="btn-restore">Restaurar</button>
+        <button id="btn-purge" class="danger">Excluir para sempre</button>
+      </div>
+      <div id="drive-bar" class="drive-bar" hidden>
+        Esta nota tem imagens/anexos no Google Drive.
+        <button id="btn-drive-connect">Conectar ao Drive</button>
+      </div>
+      <input id="title" class="title pad" placeholder="Título" autocomplete="off">
+      <div class="toolbar pad" id="toolbar">
+        <button data-cmd="bold" title="Negrito"><b>N</b></button>
+        <button data-cmd="italic" title="Itálico"><i>I</i></button>
+        <button data-cmd="underline" title="Sublinhado"><u>S</u></button>
+        <button data-cmd="strikeThrough" title="Tachado"><s>T</s></button>
+        <span class="sep"></span>
+        <button data-block="h1" title="Título 1">H1</button>
+        <button data-block="h2" title="Título 2">H2</button>
+        <button data-block="p" title="Parágrafo">¶</button>
+        <span class="sep"></span>
+        <button data-cmd="insertUnorderedList" title="Lista">• Lista</button>
+        <button data-cmd="insertOrderedList" title="Lista numerada">1. Lista</button>
+        <button data-act="todo" title="Lista de tarefas">☑ Tarefa</button>
+        <span class="sep"></span>
+        <button data-act="link" title="Link">🔗</button>
+        <button data-act="hr" title="Linha">―</button>
+        <button data-act="image" title="Imagem">🖼️</button>
+        <button data-act="attach" title="Anexar arquivo">📎</button>
+        <input id="file-img" type="file" accept="image/*" hidden>
+        <input id="file-any" type="file" hidden>
+      </div>
+      <div id="body" class="body pad" contenteditable="true" spellcheck="true"></div>
+      <div id="atts" class="atts pad"></div>
+      <footer id="ed-foot" class="ed-foot pad"></footer>
+    </div>
+  </main>
+</div>
+
+<dialog id="dlg-conta" class="dlg">
+  <form method="dialog">
+    <h3>Conta e sincronização</h3>
+    <p id="conta-info" class="muted"></p>
+    <div id="conta-out">
+      <button type="button" id="btn-google" class="g-btn">Entrar com Google (notas + anexos no Drive)</button>
+      <p class="muted center">ou com e-mail (sincroniza notas, sem anexos no Drive)</p>
+      <input id="em" type="email" placeholder="e-mail" autocomplete="email">
+      <input id="pw" type="password" placeholder="senha (mín. 6)" autocomplete="current-password">
+      <div class="row">
+        <button type="button" id="btn-em-in">Entrar</button>
+        <button type="button" id="btn-em-new">Criar conta</button>
+      </div>
+    </div>
+    <div id="conta-in" hidden>
+      <button type="button" id="btn-drive2">Conectar o Google Drive (anexos)</button>
+      <button type="button" id="btn-logout" class="danger">Sair</button>
+    </div>
+    <hr>
+    <button type="button" id="btn-export">Exportar tudo (backup .json)</button>
+    <p id="conta-msg" class="msg"></p>
+    <div class="row end"><button value="close">Fechar</button></div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

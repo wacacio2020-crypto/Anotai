@@ -1,0 +1,17 @@
+{
+  "appId": "com.anotai.app",
+  "appName": "Anotaí",
+  "webDir": "www",
+  "backgroundColor": "#0e2217",
+  "android": {
+    "backgroundColor": "#0e2217",
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#0e2217",
+      "overlaysWebView": false
+    }
+  }
+}
