@@ -13,11 +13,14 @@
 </head>
 <body>
 <div id="lock" class="lock" hidden></div>
+<div id="pal" class="pal" hidden></div>
+<div id="upd" class="upd" hidden>Nova versão <b id="upd-v"></b> do Anotaí disponível. <a id="upd-a" target="_blank" rel="noopener">Baixar</a><button id="upd-x" title="Fechar">✕</button></div>
 
 <div id="app" class="app" data-pane="list">
   <aside id="side" class="side">
     <div class="brand"><span class="logo">A</span><span>Anotaí</span></div>
     <button id="btn-new" class="btn-new">＋ Nova nota</button>
+    <button id="btn-tpl" class="btn-tpl">📋 Usar um modelo</button>
     <input id="search" class="search" type="search" placeholder="Buscar notas…" autocomplete="off">
     <nav id="nav" class="nav"></nav>
     <div class="side-foot">
@@ -46,9 +49,17 @@
         <button id="btn-back" class="icon-btn back-btn" title="Voltar">←</button>
         <select id="sel-book" title="Caderno"></select>
         <input id="tags" class="tags" placeholder="etiquetas, separadas por vírgula">
+        <button id="btn-remind" class="icon-btn" title="Lembrete">🔔</button>
+        <button id="btn-hist" class="icon-btn" title="Versões anteriores">🕘</button>
+        <button id="btn-export-note" class="icon-btn" title="Exportar">⤓</button>
         <button id="btn-pin" class="icon-btn" title="Fixar">📌</button>
         <button id="btn-trash" class="icon-btn" title="Mover para a lixeira">🗑️</button>
       </div>
+      <div id="rec-bar" class="rec-bar" hidden>
+        <span class="rec-dot"></span> Gravando <b id="rec-t">0:00</b>
+        <button id="rec-stop">Parar e salvar</button><button id="rec-cancel">Descartar</button>
+      </div>
+      <div id="remind-bar" class="remind-bar" hidden></div>
       <div id="trash-bar" class="trash-bar" hidden>
         Esta nota está na lixeira.
         <button id="btn-restore">Restaurar</button>
@@ -60,10 +71,12 @@
       </div>
       <input id="title" class="title pad" placeholder="Título" autocomplete="off">
       <div class="toolbar pad" id="toolbar">
-        <button data-cmd="bold" title="Negrito"><b>N</b></button>
-        <button data-cmd="italic" title="Itálico"><i>I</i></button>
-        <button data-cmd="underline" title="Sublinhado"><u>S</u></button>
+        <button data-cmd="bold" title="Negrito (Ctrl+B)"><b>N</b></button>
+        <button data-cmd="italic" title="Itálico (Ctrl+I)"><i>I</i></button>
+        <button data-cmd="underline" title="Sublinhado (Ctrl+U)"><u>S</u></button>
         <button data-cmd="strikeThrough" title="Tachado"><s>T</s></button>
+        <button data-act="color" title="Cor do texto"><span class="ico-a">A</span></button>
+        <button data-act="hilite" title="Marca-texto">🖍️</button>
         <span class="sep"></span>
         <button data-block="h1" title="Título 1">H1</button>
         <button data-block="h2" title="Título 2">H2</button>
@@ -73,10 +86,21 @@
         <button data-cmd="insertOrderedList" title="Lista numerada">1. Lista</button>
         <button data-act="todo" title="Lista de tarefas">☑ Tarefa</button>
         <span class="sep"></span>
+        <button data-cmd="justifyLeft" title="Alinhar à esquerda"><svg viewBox="0 0 16 12" width="15" height="12"><path d="M0 1h16M0 5h10M0 9h14" stroke="currentColor" stroke-width="2"/></svg></button>
+        <button data-cmd="justifyCenter" title="Centralizar"><svg viewBox="0 0 16 12" width="15" height="12"><path d="M0 1h16M3 5h10M1 9h14" stroke="currentColor" stroke-width="2"/></svg></button>
+        <button data-cmd="justifyRight" title="Alinhar à direita"><svg viewBox="0 0 16 12" width="15" height="12"><path d="M0 1h16M6 5h10M2 9h14" stroke="currentColor" stroke-width="2"/></svg></button>
+        <span class="sep"></span>
+        <button data-block="blockquote" title="Citação">❝</button>
+        <button data-act="code" title="Bloco de código">&lt;/&gt;</button>
+        <button data-act="table" title="Tabela">▦</button>
         <button data-act="link" title="Link">🔗</button>
-        <button data-act="hr" title="Linha">―</button>
+        <button data-act="hr" title="Linha divisória">―</button>
+        <span class="sep"></span>
         <button data-act="image" title="Imagem">🖼️</button>
         <button data-act="attach" title="Anexar arquivo">📎</button>
+        <button data-act="scan" title="Escanear com a câmera">📷</button>
+        <button data-act="mic" title="Gravar áudio">🎙️</button>
+        <button data-cmd="removeFormat" title="Limpar formatação">✕</button>
         <input id="file-img" type="file" accept="image/*" hidden>
         <input id="file-any" type="file" hidden>
       </div>
@@ -106,8 +130,92 @@
       <button type="button" id="btn-logout" class="danger">Sair</button>
     </div>
     <hr>
+    <h4 class="sec">Segurança</h4>
+    <p id="lock-info" class="muted"></p>
+    <div id="lock-off">
+      <input id="pin1" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Novo PIN (4 a 8 números)">
+      <input id="pin2" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Repita o PIN">
+      <button type="button" id="btn-lock-on">Ativar bloqueio por PIN</button>
+    </div>
+    <div id="lock-on" hidden>
+      <input id="pin-cur" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="PIN atual (para trocar ou desativar)">
+      <div class="row">
+        <button type="button" id="btn-lock-change">Trocar PIN</button>
+        <button type="button" id="btn-lock-off" class="danger">Desativar</button>
+      </div>
+      <button type="button" id="btn-bio" hidden></button>
+      <label class="lbl">Bloquear ao voltar para o app depois de
+        <select id="sel-auto">
+          <option value="0">sair dele</option>
+          <option value="1">1 minuto</option>
+          <option value="5">5 minutos</option>
+          <option value="15">15 minutos</option>
+          <option value="60">1 hora</option>
+        </select>
+      </label>
+      <button type="button" id="btn-lock-now">Bloquear agora</button>
+    </div>
+    <p id="lock-msg" class="msg"></p>
+    <hr>
     <button type="button" id="btn-export">Exportar tudo (backup .json)</button>
     <p id="conta-msg" class="msg"></p>
+    <div class="row end"><button value="close">Fechar</button></div>
+  </form>
+</dialog>
+
+
+<dialog id="dlg-tpl" class="dlg wide">
+  <form method="dialog">
+    <h3>Nova nota a partir de um modelo</h3>
+    <div id="tpl-grid" class="tpl-grid"></div>
+    <div class="row end"><button value="close">Cancelar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-export" class="dlg">
+  <form method="dialog">
+    <h3>Exportar nota</h3>
+    <button type="button" data-exp="pdf">📄 Salvar como PDF</button>
+    <button type="button" data-exp="md">⬇️ Markdown (.md)</button>
+    <button type="button" data-exp="txt">⬇️ Texto simples (.txt)</button>
+    <button type="button" data-exp="copy">📋 Copiar o texto</button>
+    <div class="row end"><button value="close">Fechar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-remind" class="dlg">
+  <form method="dialog">
+    <h3>Lembrete</h3>
+    <p id="remind-info" class="muted"></p>
+    <input id="remind-at" type="datetime-local">
+    <div class="row">
+      <button type="button" id="remind-save">Salvar lembrete</button>
+      <button type="button" id="remind-clear" class="danger">Remover</button>
+    </div>
+    <div class="row end"><button value="close">Fechar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-hist" class="dlg wide">
+  <form method="dialog">
+    <h3>Versões anteriores</h3>
+    <p class="muted">Cópias desta nota guardadas neste aparelho. Ao restaurar, a versão atual também é guardada.</p>
+    <div id="hist-list" class="hist-list"></div>
+    <div class="row end"><button value="close">Fechar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-cam" class="dlg wide">
+  <form method="dialog">
+    <h3>Escanear</h3>
+    <div class="cam"><video id="cam-v" playsinline muted></video><canvas id="cam-c" hidden></canvas></div>
+    <label class="lbl"><span><input type="checkbox" id="cam-doc" checked style="width:auto"> Modo documento (realça o texto)</span></label>
+    <p id="cam-msg" class="msg"></p>
+    <div class="row">
+      <button type="button" id="cam-shot">Capturar</button>
+      <button type="button" id="cam-use" hidden>Usar na nota</button>
+      <button type="button" id="cam-redo" hidden>Refazer</button>
+    </div>
     <div class="row end"><button value="close">Fechar</button></div>
   </form>
 </dialog>

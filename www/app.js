@@ -2,6 +2,7 @@ import { all, put } from './db.js';
 import { Sync } from './sync.js';
 import { Drive } from './drive.js';
 import { Lock } from './lock.js';
+import { Features } from './features.js';
 
 const $ = (s) => document.querySelector(s);
 const COLORS = ['#00a82d', '#ff6b35', '#1e88e5', '#e91e63', '#8e24aa', '#f9a825', '#00acc1', '#f4511e'];
@@ -70,9 +71,11 @@ function visibleNotes() {
   else {
     list = list.filter((n) => !n.trashed);
     if (v.t === 'pinned') list = list.filter((n) => n.pinned);
+    if (v.t === 'remind') list = list.filter((n) => n.remind);
     if (v.t === 'book') list = list.filter((n) => n.bookId === v.id);
     if (v.t === 'tag') list = list.filter((n) => (n.tags || []).includes(v.id));
   }
+  if (v.t === 'remind') return list.sort((a, b) => a.remind - b.remind);
   return list.sort((a, b) => (b.pinned - a.pinned) || (b.updated - a.updated));
 }
 
@@ -80,6 +83,7 @@ function viewTitle() {
   if (S.q) return 'Resultados da busca';
   const v = S.view;
   if (v.t === 'pinned') return 'Fixadas';
+  if (v.t === 'remind') return 'Lembretes';
   if (v.t === 'trash') return 'Lixeira';
   if (v.t === 'book') return (S.books.get(v.id) || {}).name || 'Caderno';
   if (v.t === 'tag') return '# ' + v.id;
@@ -94,6 +98,7 @@ function renderNav() {
   const on = (t, id) => (S.view.t === t && (id === undefined || S.view.id === id) ? ' on' : '');
   let h = `<div class="ni${on('all')}" data-v="all"><span class="ico">📚</span><span class="nm">Todas as notas</span><span class="ct">${notes.length}</span></div>
     <div class="ni${on('pinned')}" data-v="pinned"><span class="ico">📌</span><span class="nm">Fixadas</span><span class="ct">${cnt((n) => n.pinned)}</span></div>
+    <div class="ni${on('remind')}" data-v="remind"><span class="ico">🔔</span><span class="nm">Lembretes</span><span class="ct">${cnt((n) => n.remind)}</span></div>
     <h4>Cadernos <button data-op="add" title="Novo caderno">＋</button></h4>`;
   for (const b of liveBooks()) {
     h += `<div class="ni${on('book', b.id)}" data-v="book" data-id="${esc(b.id)}"><span class="dot" style="background:${esc(b.color)}"></span>
@@ -126,11 +131,12 @@ function renderList() {
     const snippet = (n.text || '').replace(/\s+/g, ' ').slice(0, 150);
     const tags = (n.tags || []).slice(0, 3).map((t) => `<span class="chip" style="background:${tagColor(t)}">${esc(t)}</span>`).join('');
     const hasAtt = (n.atts || []).some((a) => a.kind === 'file') ? '<span title="Tem anexos">📎</span>' : '';
+    const rem = n.remind ? `<span class="rem${n.remind <= now() ? ' late' : ''}">🔔 ${fmt(n.remind)}</span>` : '';
     return `<div class="nt${n.id === S.cur ? ' on' : ''}" data-id="${esc(n.id)}">
       <span class="bar" style="background:${esc(b ? b.color : '#ccc')}"></span>
       <h3>${n.pinned ? '📌 ' : ''}${esc(n.title || 'Sem título')}</h3>
       <p>${esc(snippet) || '<i>Nota vazia</i>'}</p>
-      <div class="meta"><span>${fmt(n.updated)}</span>${hasAtt}${tags}</div></div>`;
+      <div class="meta"><span>${fmt(n.updated)}</span>${rem}${hasAtt}${tags}</div></div>`;
   }).join('');
 }
 
@@ -170,6 +176,7 @@ function openNote(id) {
   title.readOnly = tr; tagsIn.readOnly = tr; sel.disabled = tr;
   $('#toolbar').classList.toggle('off', tr);
   renderAtts(n); resolveImages(n); updateFoot(n);
+  Features.onOpen(n);
   app.dataset.pane = 'editor';
   renderList();
 }
@@ -195,19 +202,25 @@ function saveNow() {
   n.updated = now();
   persist('notes', n);
   renderList(); renderNav(); updateFoot(n);
+  Features.afterSave(n);
 }
 
-function newNote() {
+function newNote(init = {}) {
   flush();
   if (S.view.t === 'trash' || S.q) { S.view = { t: 'all' }; S.q = ''; search.value = ''; }
+  const html = init.html || '';
+  const tmp = document.createElement('div');
+  tmp.innerHTML = sanitize(html.replace(/<\/(div|p|h[1-6]|li|tr|blockquote)>/gi, '$& '));
   const n = {
-    id: uid(), title: '', html: '', text: '', bookId: S.view.t === 'book' ? S.view.id : 'default',
-    tags: S.view.t === 'tag' ? [S.view.id] : [], pinned: false, trashed: false, created: now(), updated: now(), atts: [],
+    id: uid(), title: init.title || '', html, text: (tmp.textContent || '').replace(/\u200b/g, '').replace(/\s+/g, ' ').trim(),
+    bookId: S.view.t === 'book' ? S.view.id : 'default',
+    tags: [...new Set([...(S.view.t === 'tag' ? [S.view.id] : []), ...(init.tags || [])])],
+    pinned: false, trashed: false, created: now(), updated: now(), atts: [],
   };
   S.notes.set(n.id, n);
   put('notes', n);
   render(); openNote(n.id);
-  title.focus();
+  if (init.html) { persist('notes', n); body.focus(); } else title.focus();
 }
 
 /* ---------- imagens e anexos (Drive) ---------- */
@@ -230,9 +243,9 @@ function resolveImages(n) {
 }
 
 function renderAtts(n) {
-  const files = (n.atts || []).filter((a) => a.kind === 'file');
+  const files = (n.atts || []).filter((a) => a.kind === 'file' || a.kind === 'audio');
   const mb = (b) => (b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
-  $('#atts').innerHTML = files.map((a) => `<div class="att"><a data-dl="${esc(a.id)}">📎 ${esc(a.name)} <small>${mb(a.size || 0)}</small></a>${n.trashed ? '' : `<button data-rm="${esc(a.id)}" title="Remover">✕</button>`}</div>`).join('');
+  $('#atts').innerHTML = files.map((a) => `<div class="att"><a ${a.kind === 'audio' ? 'data-play' : 'data-dl'}="${esc(a.id)}">${a.kind === 'audio' ? '▶️ 🎙️' : '📎'} ${esc(a.name)} <small>${mb(a.size || 0)}</small></a>${n.trashed ? '' : `<button data-rm="${esc(a.id)}" title="Remover">✕</button>`}</div>`).join('');
 }
 
 function compressImage(file, max = 1280, q = 0.72) {
@@ -270,7 +283,11 @@ async function handleImage(file) {
       document.execCommand('insertHTML', false, `<img data-drive="${esc(meta.id)}" src="${u}" alt="${esc(file.name)}"><br>`);
       toast('Imagem salva no seu Drive ✅');
     } else {
-      const data = await compressImage(file);
+      let data = '';
+      for (const [max, q] of [[1280, 0.72], [1000, 0.6], [800, 0.5]]) {
+        data = await compressImage(file, max, q);
+        if (data.length <= 600000) break;
+      }
       if (data.length > 600000) { toast('Imagem grande: conecte o Google Drive (Conta) para inserir sem limite.', 5000); return; }
       restoreRange();
       document.execCommand('insertHTML', false, `<img src="${data}" alt="${esc(file.name)}"><br>`);
@@ -279,15 +296,15 @@ async function handleImage(file) {
   } catch (e) { toast(Sync.explain(e), 5000); }
 }
 
-async function handleAttach(file) {
+async function handleAttach(file, kind = 'file') {
   const n = S.notes.get(S.cur);
   if (!n || !file) return;
   try {
     toast('Enviando ' + file.name + '…', 60000);
     const meta = await Drive.upload(file, (p) => toast(`Enviando ${file.name}… ${p}%`, 60000));
-    n.atts = [...(n.atts || []), { id: meta.id, name: file.name, type: file.type, size: file.size, kind: 'file' }];
+    n.atts = [...(n.atts || []), { id: meta.id, name: file.name, type: file.type, size: file.size, kind }];
     saveNow(); renderAtts(n);
-    toast('Anexo salvo no seu Drive ✅');
+    toast(kind === 'audio' ? 'Áudio salvo no seu Drive ✅' : 'Anexo salvo no seu Drive ✅');
   } catch (e) { toast(Sync.explain(e), 5000); }
 }
 
@@ -405,7 +422,7 @@ $('#toolbar').addEventListener('click', async (e) => {
         break;
       }
       $('#file-any').click(); break;
-    default:
+    default: Features.act(b.dataset.act, b);
   }
 });
 $('#file-img').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; handleImage(f); });
@@ -418,8 +435,8 @@ tagsIn.addEventListener('input', saveSoon);
 sel.addEventListener('change', saveSoon);
 title.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); body.focus(); } });
 
-$('#btn-new').onclick = newNote;
-$('#btn-new2').onclick = newNote;
+$('#btn-new').onclick = () => newNote();
+$('#btn-new2').onclick = () => newNote();
 $('#btn-menu').onclick = () => app.classList.add('side-open');
 $('#scrim').onclick = () => app.classList.remove('side-open');
 $('#btn-back').onclick = () => { flush(); app.dataset.pane = 'list'; };
@@ -446,6 +463,19 @@ $('#btn-purge').onclick = () => {
 $('#btn-drive-connect').onclick = connectDrive;
 
 $('#atts').addEventListener('click', async (e) => {
+  const play = e.target.closest('[data-play]');
+  if (play) {
+    if (!Drive.ready() && !(await connectDrive())) return;
+    try {
+      toast('Carregando áudio…', 30000);
+      const b = await Drive.blob(play.dataset.play);
+      const au = document.createElement('audio');
+      au.controls = true; au.autoplay = true; au.src = URL.createObjectURL(b);
+      play.replaceWith(au);
+      toast('Pronto ✅', 1200);
+    } catch (err) { toast(Sync.explain(err), 5000); }
+    return;
+  }
   const dl = e.target.closest('[data-dl]'), rm = e.target.closest('[data-rm]');
   if (dl) {
     if (!Drive.ready() && !(await connectDrive())) return;
@@ -534,7 +564,7 @@ function accountUi() {
   $('#conta-info').textContent = info;
   $('#btn-drive2').hidden = !u;
 }
-$('#btn-conta').onclick = () => { accountUi(); $('#conta-msg').textContent = ''; dlg.showModal(); };
+$('#btn-conta').onclick = () => { accountUi(); $('#conta-msg').textContent = ''; $('#lock-msg').textContent = ''; Lock.renderSettings(); dlg.showModal(); };
 const msg = (t) => { $('#conta-msg').textContent = t; };
 $('#btn-google').onclick = async () => { try { msg(''); await Sync.signInGoogle(); accountUi(); toast('Conectado ✅'); dlg.close(); } catch (e) { msg(Sync.explain(e)); } };
 $('#btn-em-in').onclick = async () => { try { msg(''); await Sync.signInEmail($('#em').value.trim(), $('#pw').value); accountUi(); dlg.close(); toast('Conectado ✅'); } catch (e) { msg(Sync.explain(e)); } };
@@ -549,6 +579,8 @@ $('#btn-export').onclick = () => {
   a.download = 'anotai-backup-' + new Date().toISOString().slice(0, 10) + '.json';
   document.body.appendChild(a); a.click(); a.remove();
 };
+
+Lock.bindSettings();
 
 /* ---------- sincronização: união pelo mais recente ---------- */
 async function mergeRemote(kind, docs) {
@@ -608,6 +640,10 @@ async function boot() {
     onRemote: (k, d) => mergeRemote(k, d),
     onStatus: (t) => { $('#status').textContent = t; },
     onUser: () => accountUi(),
+  });
+  Features.init({
+    S, app, Drive, Sync, toast, persist, saveSoon, flush, openNote, newNote, render, liveNotes, fmt,
+    restoreRange, cleanHtml, handleImage, handleAttach, connectDrive, getBody: () => body,
   });
   nativeChrome();
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {

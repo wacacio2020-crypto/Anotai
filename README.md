@@ -3,10 +3,21 @@
 Notas, cadernos, etiquetas e tarefas, com sincronização na nuvem entre **web**, **Android (APK)** e **Windows**. Tudo hospedado e compilado no GitHub, sem Netlify.
 
 - **Texto das notas:** Firebase (login + Firestore, plano gratuito, sem cartão).
-- **Imagens e anexos:** a pasta "Anotaí" do seu Google Drive (usa o espaço do seu plano Google).
+- **Imagens, anexos e áudios:** a pasta "Anotaí" do seu Google Drive (usa o espaço do seu plano Google).
 - **Offline:** funciona sem internet e sincroniza quando voltar.
 - **Windows:** instalador `.exe` que cria o atalho na área de trabalho e abre o Anotaí em janela própria, sem barra de endereço.
 - **Android:** aplicativo nativo, sem barra de endereço, com a barra de status na cor do app.
+
+## O que o app faz
+
+| Área | Recursos |
+| --- | --- |
+| Notas | cadernos coloridos, etiquetas, fixar, lixeira, busca sem acento, backup `.json` |
+| Editor | negrito, itálico, títulos, listas, tarefas, **cor do texto e marca-texto**, alinhamento, **tabelas**, **blocos de código**, citações, links |
+| Organização | **modelos** (reunião, compras, diário, semana, estudo, receita, projeto), **lembretes**, **histórico de versões** |
+| Anexos | arquivos, imagens, **escanear documento com a câmera**, **gravar áudio** (tudo no seu Drive) |
+| Exportar | **PDF**, **Markdown**, texto simples e copiar |
+| Segurança | **PIN e biometria**, bloqueio automático, regras do Firebase só para o seu e-mail |
 
 ## Como colocar no ar
 
@@ -19,37 +30,42 @@ Notas, cadernos, etiquetas e tarefas, com sincronização na nuvem entre **web**
 1. Em <https://console.firebase.google.com>, crie um projeto (pode desligar o Google Analytics).
 2. **Authentication › Método de login:** ative **Google** e **E-mail/senha**.
 3. **Authentication › Configurações › Domínios autorizados:** adicione `SEU-USUARIO.github.io`.
-4. **Firestore Database:** crie o banco e, em *Regras*, cole o conteúdo de `firestore.rules`.
+4. **Firestore Database:** crie o banco e, em *Regras*, cole o conteúdo de `firestore.rules`. Troque o e-mail dentro dele pelo seu.
 5. **Configurações do projeto › Seus apps › Web (`</>`):** registre o app e copie a configuração para `www/firebase-config.js`.
-6. Envie a alteração para o GitHub.
 
 ### 3. Anexos no Google Drive
 1. No Google Cloud Console, no mesmo projeto do Firebase, ative a **Google Drive API**.
 2. Em **Google Auth Platform › Acesso a dados**, inclua o escopo `.../auth/drive.file`.
-3. Se o app ficar em modo *Teste*, adicione seu e-mail em **Usuários de teste**. O app só enxerga os arquivos que ele mesmo cria.
+3. Em **Público-alvo**, deixe **Em produção**. O app só enxerga os arquivos que ele mesmo cria.
 
 ### 4. Gerar o APK e o instalador do Windows
-1. No GitHub, crie uma versão: `git tag v1.0.0 && git push --tags`.
-2. A aba **Actions** compila tudo. Em poucos minutos, **Releases** terá `Anotai.apk` e `Anotai-Setup.exe`.
-3. Alternativa: **Actions › Gerar APK e instalador do Windows › Run workflow**; os arquivos saem em *Artifacts*.
+1. **Chave do APK (uma vez só):** em **Settings › Secrets and variables › Actions › New repository secret**, crie `ANDROID_KEYSTORE_BASE64` e cole o conteúdo do arquivo de chave. Sem ela o APK ainda compila, mas cada versão fica com uma assinatura diferente e não atualiza por cima da anterior.
+2. Crie uma versão: **Releases › Draft a new release**, etiqueta `v1.0.0`, **Publish release**.
+3. A aba **Actions** compila tudo. Em poucos minutos, a release recebe `Anotai.apk` e `Anotai-Setup.exe`.
 
 ### 5. Instalar
-- **Windows:** execute `Anotai-Setup.exe`. Como o instalador não tem assinatura paga, o SmartScreen pode avisar: clique em *Mais informações › Executar assim mesmo*. O instalador procura o Edge ou o Chrome; se não achar nenhum, abre no navegador padrão.
-- **Android:** baixe o `Anotai.apk` no celular e permita instalar de fontes desconhecidas. O APK usa uma chave fixa (`signing/debug.keystore`), então as próximas versões instalam por cima sem perder as notas.
+- **Windows:** execute `Anotai-Setup.exe`. Como o instalador não tem assinatura paga, o SmartScreen pode avisar: clique em *Mais informações › Executar assim mesmo*.
+- **Android:** baixe o `Anotai.apk` no celular e permita instalar de fontes desconhecidas. Quando sair uma versão nova, o app avisa.
 
-## Limitação conhecida
-O Google não permite o login "Entrar com Google" dentro do aplicativo Android. No APK, entre com **e-mail e senha** (as notas sincronizam normalmente). Os anexos no Drive pelo APK exigem o login nativo do Google, que é a próxima etapa do projeto. Na web e no Windows, tudo funciona.
+## Segurança
+- **Nuvem:** cada pessoa só lê o próprio espaço (`users/{uid}`), e as regras em `firestore.rules` ainda exigem o seu e-mail Google verificado.
+- **PIN e biometria:** em **Conta › Segurança**. O PIN nunca é guardado, só um hash com sal. A biometria usa o Windows Hello ou o sensor do aparelho. Depois de 5 erros, o app faz esperar.
+- **Chave do APK:** fica só nos segredos do GitHub, nunca no repositório.
+- O bloqueio protege a tela do aplicativo. Ele não criptografa os dados guardados no aparelho nem na nuvem.
 
-## Bloqueio por PIN e biometria (próxima etapa)
-O arquivo `www/lock.js` já é chamado antes de mostrar as notas. Para ativar o bloqueio, basta implementar `Lock.init()` nele, igual nas três versões: PIN guardado no aparelho e biometria pelo Windows Hello (web e Windows) ou pelo sensor do Android.
+## Limitações conhecidas
+- O Google não permite o login "Entrar com Google" dentro do aplicativo Android. No APK, a conta precisa ser de e-mail e senha, o que não combina com a trava por e-mail das regras. Por isso o login nativo do Google no Android é a próxima etapa.
+- Os lembretes avisam enquanto o Anotaí está aberto. Avisos com o app fechado dependem do Android nativo.
+- O histórico de versões fica só no aparelho onde você editou.
 
 ## Estrutura
 ```
 www/                    o app (HTML, CSS e JavaScript, sem etapa de build)
   app.js                telas, editor e regras das notas
+  features.js           cores, tabelas, lembretes, exportar, modelos, histórico, câmera e áudio
   sync.js, drive.js     Firebase e Google Drive
+  lock.js               bloqueio por PIN e biometria
   db.js                 armazenamento local (IndexedDB)
-  lock.js               gancho do bloqueio por PIN e biometria
 windows/Anotai.iss      script do instalador do Windows
 capacitor.config.json   configuração do app Android
 .github/workflows/      publicação do site e compilação do APK e do instalador

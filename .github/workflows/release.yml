@@ -17,19 +17,36 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - name: Gravar a versão no app
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          case "$V" in [0-9]*) sed -i "s/APP_VERSION = '.*'/APP_VERSION = '$V'/" www/version.js ;; esac
       - name: Instalar dependências
         run: npm install
       - name: Criar o projeto Android
         run: |
           if [ ! -d android ]; then npx cap add android; fi
+      - name: Permissões do Android (câmera e microfone)
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          for P in CAMERA RECORD_AUDIO MODIFY_AUDIO_SETTINGS; do
+            grep -q "android.permission.$P" "$M" || sed -i "s#<application#<uses-permission android:name=\"android.permission.$P\" />\n    <application#" "$M"
+          done
       - name: Gerar ícones
         run: npx capacitor-assets generate --android
       - name: Copiar o app para o Android
         run: npx cap sync android
-      - name: Usar a chave de assinatura fixa (permite atualizar por cima)
+      - name: Chave de assinatura do APK (guardada nos segredos do GitHub)
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           mkdir -p ~/.android
-          if [ -f signing/debug.keystore ]; then cp signing/debug.keystore ~/.android/debug.keystore; fi
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > ~/.android/debug.keystore
+            echo "Usando a chave fixa do segredo ANDROID_KEYSTORE_BASE64."
+          else
+            echo "::warning::Segredo ANDROID_KEYSTORE_BASE64 ausente. O APK será assinado com uma chave nova e não atualizará por cima de versões anteriores."
+          fi
       - name: Compilar o APK
         run: |
           cd android

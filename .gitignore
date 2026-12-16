@@ -2,3 +2,5 @@ node_modules/
 android/
 windows/output/
 .DS_Store
+signing/
+*.keystore

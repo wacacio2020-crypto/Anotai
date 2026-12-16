@@ -5,11 +5,15 @@ let dbp = null;
 function open() {
   if (dbp) return dbp;
   dbp = new Promise((resolve, reject) => {
-    const r = indexedDB.open(NAME, 1);
+    const r = indexedDB.open(NAME, 2);
     r.onupgradeneeded = () => {
       const d = r.result;
-      d.createObjectStore('notes', { keyPath: 'id' });
-      d.createObjectStore('books', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('notes')) d.createObjectStore('notes', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('books')) d.createObjectStore('books', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('versions')) {
+        // histórico de versões das notas (guardado só neste aparelho)
+        d.createObjectStore('versions', { keyPath: 'id' }).createIndex('noteId', 'noteId');
+      }
     };
     r.onsuccess = () => resolve(r.result);
     r.onerror = () => reject(r.error);
@@ -31,3 +35,4 @@ async function run(store, mode, fn) {
 export const all = (store) => run(store, 'readonly', (s) => s.getAll());
 export const put = (store, obj) => run(store, 'readwrite', (s) => s.put(obj));
 export const del = (store, id) => run(store, 'readwrite', (s) => s.delete(id));
+export const byNote = (noteId) => run('versions', 'readonly', (s) => s.index('noteId').getAll(noteId));
