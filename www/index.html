@@ -112,11 +112,19 @@
       </div>
       <input id="title" class="title pad" placeholder="Título" autocomplete="off" maxlength="200" aria-label="Título da nota">
       <div class="toolbar pad" id="toolbar">
+        <select id="sel-text-size" class="text-size" title="Tamanho da letra" aria-label="Tamanho da letra">
+          <option value="" hidden></option>
+          <option value="8">8</option><option value="9">9</option><option value="10">10</option>
+          <option value="11">11</option><option value="12" selected>12</option><option value="14">14</option>
+          <option value="16">16</option><option value="18">18</option><option value="20">20</option>
+          <option value="22">22</option><option value="24">24</option><option value="26">26</option>
+          <option value="28">28</option><option value="32">32</option><option value="36">36</option>
+          <option value="40">40</option><option value="48">48</option><option value="56">56</option>
+          <option value="64">64</option><option value="72">72</option>
+        </select>
         <button data-cmd="bold" title="Negrito (Ctrl+B)"><b>N</b></button>
         <button data-cmd="italic" title="Itálico (Ctrl+I)"><i>I</i></button>
         <button data-cmd="underline" title="Sublinhado (Ctrl+U)"><u>S</u></button>
-        <button data-block="h1" title="Título 1">H1</button>
-        <button data-block="h2" title="Título 2">H2</button>
         <button data-cmd="insertUnorderedList" title="Lista">• Lista</button>
         <button data-cmd="insertOrderedList" title="Lista numerada">1. Lista</button>
         <button data-act="todo" title="Lista de tarefas">☑ Tarefa</button>
@@ -140,6 +148,8 @@
           <button data-xact="undo">↩️ Desfazer</button>
           <button data-xact="redo">↪️ Refazer</button>
           <button data-cmd="strikeThrough">Tachado</button>
+          <button data-block="h1">Título 1</button>
+          <button data-block="h2">Título 2</button>
           <button data-block="h3">Título 3</button>
           <button data-cmd="indent">Aumentar recuo</button>
           <button data-cmd="outdent">Diminuir recuo</button>

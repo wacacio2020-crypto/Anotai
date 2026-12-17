@@ -109,8 +109,10 @@ button.danger{background:var(--danger)!important;color:#fff!important}
 .toolbar button{border:0;border-radius:8px;padding:7px 10px;min-height:36px}
 .toolbar button:hover{filter:brightness(1.12);transform:translateY(-1px)}
 .toolbar button{background:var(--hover);color:var(--txt)}
+.toolbar .text-size{flex:none;width:64px;min-height:36px;border:0;border-radius:8px;padding:6px 4px 6px 10px;background:var(--hover);color:var(--txt);font:inherit;font-weight:600;cursor:pointer}
+.toolbar .text-size:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .sep{width:1px;height:22px;background:var(--line);margin:0 5px}
-.body{flex:1;overflow:auto;padding-top:18px;padding-bottom:40px;outline:0;line-height:1.7;font-size:1.05rem;min-height:120px}
+.body{flex:1;overflow:auto;padding-top:18px;padding-bottom:40px;outline:0;line-height:1.7;font-size:12pt;min-height:120px}
 .body img{max-width:100%;border-radius:10px;box-shadow:var(--shadow)}
 .body img.pending{min-height:60px;min-width:120px;background:var(--panel2);border:1px dashed var(--line)}
 .body h1{font-family:var(--serif);font-size:1.7rem;margin:1.1em 0 .3em}
@@ -346,13 +348,14 @@ body.focus .app{grid-template-columns:1fr}
 .email-login{margin-top:10px;border:1px solid var(--line);border-radius:12px;padding:10px}
 .email-login summary{cursor:pointer;color:var(--mut);font-weight:600}
 .dlg #btn-backup-drive{width:100%;margin-bottom:6px}
-body.font-pequena .body{font-size:.96rem}
-body.font-grande .body{font-size:1.18rem;line-height:1.8}
+body.font-pequena .body{font-size:11pt}
+body.font-grande .body{font-size:14pt;line-height:1.8}
 .att button{min-height:36px;padding:4px 8px}
 .att .att-open{border:0;background:none;color:var(--txt);font-weight:600;text-align:left}
 @media (max-width:860px){
   .toolbar{gap:4px;padding-top:6px;padding-bottom:7px}
   .toolbar button{padding:6px 7px;min-height:34px;font-size:.92rem}
+  .toolbar .text-size{min-height:34px;width:60px}
   .details-bar{padding-top:8px}
   .title{padding-top:8px}
   .body{padding-top:12px}

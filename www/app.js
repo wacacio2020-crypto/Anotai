@@ -100,7 +100,8 @@ function sanitize(html) {
       else if (n.startsWith('data-') && n !== 'data-drive' && n !== 'data-ponte-anexo') el.removeAttribute(a.name);
       else if (n === 'style') {
         const keep = a.value.split(';').map((x) => x.trim()).filter((x) =>
-          /^(color|background-color|text-align|font-weight|font-style|text-decoration)\s*:\s*[a-z0-9#(),.%\s-]+$/i.test(x));
+          /^(color|background-color|text-align|font-weight|font-style|text-decoration)\s*:\s*[a-z0-9#(),.%\s-]+$/i.test(x) ||
+          /^font-size\s*:\s*\d+(\.\d+)?(pt|px|rem|em|%)$/i.test(x));
         if (keep.length) el.setAttribute('style', keep.join('; ')); else el.removeAttribute('style');
       }
       else if (n === 'href' && !/^(https:|mailto:|tel:|#)/.test(v)) el.removeAttribute(a.name);
@@ -612,9 +613,103 @@ body.addEventListener('click', (e) => {
   if (a && (e.ctrlKey || e.metaKey)) { e.preventDefault(); window.open(a.href, '_blank', 'noopener'); }
 });
 
+/* ---------- tamanho da letra (número, igual ao Excel) ---------- */
+const selTextSize = $('#sel-text-size');
+let pendingTextSize = null; // tamanho escolhido com o cursor parado: vale para o que for digitado
+const FONT_TAG_PT = { 1: 8, 2: 10, 3: 12, 4: 14, 5: 18, 6: 24, 7: 36 };
+function convertFontTags(pt) {
+  // ao digitar com tamanho pendente, o navegador embrulha em xxx-large
+  body.querySelectorAll('span[style*="xxx-large"]').forEach((sp) => { sp.style.fontSize = (pt || 36) + 'pt'; });
+  body.querySelectorAll('font[size]').forEach((f) => {
+    const size = pt && f.getAttribute('size') === '7' ? pt : FONT_TAG_PT[f.getAttribute('size')];
+    if (!size) return;
+    // tamanho antigo dentro da seleção não pode vencer o novo
+    f.querySelectorAll('[style*="font-size"]').forEach((el) => {
+      el.style.removeProperty('font-size');
+      if (!el.getAttribute('style')) el.removeAttribute('style');
+    });
+    const span = document.createElement('span');
+    span.style.fontSize = size + 'pt';
+    if (f.getAttribute('color')) span.style.color = f.getAttribute('color');
+    while (f.firstChild) span.appendChild(f.firstChild);
+    f.replaceWith(span);
+  });
+}
+function sizePtOf(el) {
+  if (!el || el.nodeType !== 1) return null;
+  return Math.round(parseFloat(getComputedStyle(el).fontSize) * 0.75);
+}
+function refreshTextSize() {
+  if (!selTextSize || document.activeElement === selTextSize) return;
+  if (pendingTextSize) { selTextSize.value = String(pendingTextSize.pt); return; }
+  const s = getSelection();
+  const range = s.rangeCount && body.contains(s.anchorNode) ? s.getRangeAt(0) : lastRange;
+  const sizes = new Set();
+  if (range && body.contains(range.commonAncestorContainer)) {
+    if (range.collapsed) {
+      const n = range.startContainer;
+      const el = n.nodeType === 1 ? (n.childNodes[range.startOffset] && n.childNodes[range.startOffset].nodeType === 1 ? n.childNodes[range.startOffset] : n) : n.parentElement;
+      const pt = sizePtOf(el); if (pt) sizes.add(pt);
+    } else {
+      const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+      let tn;
+      while ((tn = walker.nextNode())) {
+        if (tn.nodeValue && range.intersectsNode(tn)) { const pt = sizePtOf(tn.parentElement); if (pt) sizes.add(pt); }
+      }
+    }
+  }
+  if (!sizes.size) { const pt = sizePtOf(body); if (pt) sizes.add(pt); }
+  if (sizes.size !== 1) { selTextSize.value = ''; return; } // trechos de tamanhos diferentes: em branco, igual ao Excel
+  const pt = [...sizes][0];
+  selTextSize.querySelectorAll('option[data-temp]').forEach((o) => { if (Number(o.value) !== pt) o.remove(); });
+  if (!selTextSize.querySelector(`option[value="${pt}"]`)) {
+    const o = document.createElement('option');
+    o.value = String(pt); o.textContent = String(pt); o.dataset.temp = '1';
+    const next = [...selTextSize.options].find((x) => x.value && Number(x.value) > pt);
+    selTextSize.insertBefore(o, next || null);
+  }
+  selTextSize.value = String(pt);
+}
+selTextSize.addEventListener('change', () => {
+  const pt = Number(selTextSize.value);
+  if (!pt || $('#toolbar').classList.contains('off')) { refreshTextSize(); return; }
+  restoreRange();
+  const s = getSelection();
+  if (!s.rangeCount || !body.contains(s.anchorNode)) {
+    const r = document.createRange(); r.selectNodeContents(body); r.collapse(false);
+    s.removeAllRanges(); s.addRange(r);
+  }
+  convertFontTags(null); // <font> antigo vira span antes, para não confundir com o novo
+  document.execCommand('styleWithCSS', false, false);
+  document.execCommand('fontSize', false, '7');
+  document.execCommand('styleWithCSS', false, true);
+  convertFontTags(pt);
+  const s2 = getSelection();
+  pendingTextSize = s2.isCollapsed && body.contains(s2.anchorNode)
+    ? { pt, node: s2.anchorNode, offset: s2.anchorOffset } : null;
+  if (s2.rangeCount && body.contains(s2.anchorNode)) lastRange = s2.getRangeAt(0).cloneRange();
+  selTextSize.value = String(pt);
+  // sem refocar/repor a seleção aqui: isso apagaria o tamanho pendente de digitação
+  saveSoon();
+});
+body.addEventListener('input', () => {
+  if (pendingTextSize && body.querySelector('font[size="7"], span[style*="xxx-large"]')) {
+    convertFontTags(pendingTextSize.pt);
+    pendingTextSize = null;
+  }
+});
+
 document.addEventListener('selectionchange', () => {
   const s = getSelection();
-  if (s.rangeCount && body.contains(s.anchorNode)) lastRange = s.getRangeAt(0).cloneRange();
+  if (s.rangeCount && body.contains(s.anchorNode)) {
+    lastRange = s.getRangeAt(0).cloneRange();
+    if (pendingTextSize && (s.anchorNode !== pendingTextSize.node || s.anchorOffset !== pendingTextSize.offset)) {
+      // digitou: o navegador embrulhou em <font size=7>; converte. Só moveu o cursor: cancela.
+      if (body.querySelector('font[size="7"], span[style*="xxx-large"]')) convertFontTags(pendingTextSize.pt);
+      pendingTextSize = null;
+    }
+  }
+  refreshTextSize();
 });
 
 /* ---------- barra de ferramentas ---------- */
