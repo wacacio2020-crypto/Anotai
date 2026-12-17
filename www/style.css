@@ -86,20 +86,22 @@ button{cursor:pointer}
 .empty{margin:auto;text-align:center;color:var(--mut);padding:20px}
 .empty-logo{width:96px;height:96px;margin:0 auto 16px;border-radius:28px;display:grid;place-items:center;font-size:3.2rem;font-weight:900;color:#fff;background:linear-gradient(135deg,var(--brand),var(--brand2));color:var(--on-brand);box-shadow:0 14px 40px rgba(0,200,83,.3)}
 .pane{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0}
-.ed-top{display:flex;gap:8px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line)}
+.ed-top{display:flex;gap:8px;align-items:center;padding:10px 24px;border-bottom:1px solid var(--line)}
 .ed-top select{border:1px solid var(--line);border-radius:9px;padding:7px 9px;background:var(--panel2);max-width:170px}
 .tags{flex:1;min-width:0;border:1px dashed var(--line);border-radius:9px;padding:7px 11px;outline:0;background:transparent}
 .tags:focus{border-style:solid;border-color:var(--brand)}
 .icon-btn{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:7px 11px}
 .icon-btn:hover{background:var(--hover)}
 .icon-btn.on{background:var(--sel);border-color:var(--brand);color:var(--txt)}
-.trash-bar,.drive-bar{padding:10px 16px;font-size:.9rem;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.trash-bar,.drive-bar{padding:10px 24px;font-size:.9rem;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .trash-bar{background:var(--warn)}
 .drive-bar{background:var(--info)}
 .trash-bar button,.drive-bar button{border:0;border-radius:9px;padding:6px 14px;background:var(--brand);color:var(--on-brand);font-weight:600}
 .trash-bar button#btn-restore{background:var(--brand)}
 button.danger{background:var(--danger)!important;color:#fff!important}
-.pad{padding-inline:max(24px,calc((100% - 780px)/2))}
+/* margem pequena e fixa: a nota aproveita a largura toda do editor,
+   encostada na lista, sem vão em tela larga */
+.pad{padding-inline:24px}
 .title{border:0;outline:0;font-family:var(--serif);font-size:2rem;font-weight:700;letter-spacing:-.015em;padding-top:22px;padding-bottom:6px;width:100%;background:transparent;line-height:1.2}
 .title::placeholder{color:var(--mut);opacity:.6}
 .toolbar{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding-top:8px;padding-bottom:10px;border-bottom:1px solid var(--line);background:var(--panel);z-index:2}
@@ -213,7 +215,7 @@ body.locked #app{visibility:hidden;pointer-events:none}
 .body ul,.body ol{padding-left:1.4em}
 
 /* ---------- barras do editor ---------- */
-.rec-bar,.remind-bar{padding:9px 16px;font-size:.9rem;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.rec-bar,.remind-bar{padding:9px 24px;font-size:.9rem;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .rec-bar{background:var(--warn)}
 .remind-bar{background:var(--info)}
 .remind-bar.late{background:var(--warn)}
@@ -304,6 +306,7 @@ body.focus .app{grid-template-columns:1fr}
   .toolbar{flex-wrap:wrap;overflow:visible}
   .toolbar button{padding:7px 8px}
   .pad{padding-inline:14px}
+  .trash-bar,.drive-bar,.rec-bar,.remind-bar{padding-inline:14px}
   .title{font-size:1.3rem;padding-top:12px}
   .details{gap:8px}
   .kanban{grid-template-columns:1fr}
