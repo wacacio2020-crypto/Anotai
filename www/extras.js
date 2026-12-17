@@ -48,7 +48,10 @@ export function themeVars([name, h, dark]) {
       '--accent': hsl(h, mono ? 8 : 60, 36), '--link': hsl(h, mono ? 10 : 65, 30),
       '--side1': hsl(h, mono ? 10 : 46, 13), '--side2': hsl(h, mono ? 10 : 42, 20),
       '--side-txt': hsl(h, S, 94), '--side-mut': hsl(h, S, 74),
-      '--warn': hsl(28, 85, 90), '--info': hsl(h, S, 90),
+      '--warn': hsl(32, mono ? 8 : 52, 90), '--info': hsl(h, S, 90),
+      '--danger': hsl(4, mono ? 8 : 62, 40),
+      '--toast-bg': hsl(h, mono ? 10 : 38, 16), '--toast-txt': hsl(h, S, 97),
+      '--code-bg': hsl(h, S, 94), '--code-txt': hsl(h, mono ? 10 : 30, 18),
     };
   } else {
     const brand = [h, mono ? 8 : 60, 38];
@@ -61,7 +64,10 @@ export function themeVars([name, h, dark]) {
       '--accent': hsl(h, mono ? 8 : 55, 62), '--link': hsl(h, mono ? 8 : 65, 72),
       '--side1': hsl(h, mono ? 10 : 48, 8), '--side2': hsl(h, mono ? 10 : 44, 14),
       '--side-txt': hsl(h, S, 93), '--side-mut': hsl(h, S, 70),
-      '--warn': hsl(28, 45, 20), '--info': hsl(h, S, 22),
+      '--warn': hsl(32, mono ? 8 : 36, 22), '--info': hsl(h, S, 22),
+      '--danger': hsl(4, mono ? 8 : 62, 70),
+      '--toast-bg': hsl(h, S, 90), '--toast-txt': hsl(h, mono ? 10 : 28, 12),
+      '--code-bg': hsl(h, S, 10), '--code-txt': hsl(h, S, 88),
     };
   }
   v['color-scheme'] = dark ? 'dark' : 'light';
@@ -74,11 +80,13 @@ function applyTheme(name, save = true) {
   const root = document.documentElement;
   const t = THEMES.find((x) => x[0] === themeName);
   const keys = ['--bg', '--panel', '--panel2', '--line', '--txt', '--mut', '--hover', '--sel', '--brand',
-    '--brand2', '--on-brand', '--accent', '--link', '--side1', '--side2', '--side-txt', '--side-mut', '--warn', '--info'];
+    '--brand2', '--on-brand', '--accent', '--link', '--side1', '--side2', '--side-txt', '--side-mut', '--warn', '--info', '--danger', '--toast-bg', '--toast-txt', '--code-bg', '--code-txt'];
   if (!t) {
     keys.forEach((k) => root.style.removeProperty(k));
     root.style.removeProperty('color-scheme');
     root.dataset.theme = 'auto';
+    const meta = document.querySelector('meta[name=theme-color]');
+    if (meta) meta.content = matchMedia('(prefers-color-scheme: dark)').matches ? '#08130d' : '#0e2217';
   } else {
     const v = themeVars(t);
     Object.entries(v).forEach(([k, val]) => root.style.setProperty(k, val));
@@ -88,7 +96,7 @@ function applyTheme(name, save = true) {
   }
   if (save) {
     try { localStorage.setItem('anotai.theme', themeName); } catch (_) {}
-    if (X && X.Sync && X.Sync.user()) X.Sync.pushMeta('app', { theme: themeName, sort: X.S.sort, updatedAt: Date.now() }).catch(() => {});
+    if (X && X.Sync && X.Sync.user()) X.Sync.pushMeta('app', { theme: themeName, sort: X.S.sort, fontSize: X.S.fontSize || 'normal', updatedAt: Date.now() }).catch(() => {});
   }
   document.querySelectorAll('#theme-grid button').forEach((b) => b.classList.toggle('on', b.dataset.theme === themeName));
 }
@@ -135,7 +143,7 @@ function updateNote(fn, msg) {
   X.openNote(n.id);
   if (msg) X.toast(msg);
 }
-const strip = (html) => { const d = document.createElement('div'); d.innerHTML = html || ''; return d.innerText || ''; };
+const strip = (html) => { const d = document.createElement('div'); d.innerHTML = X && X.sanitize ? X.sanitize(html || '') : ''; return d.innerText || ''; };
 
 function notaHoje() {
   const hoje = new Date();
@@ -148,7 +156,7 @@ function notaHoje() {
   let herdadas = '';
   if (anteriores[0]) {
     const d = document.createElement('div');
-    d.innerHTML = anteriores[0].html || '';
+    d.innerHTML = X.sanitize(anteriores[0].html || '');
     const pend = [...d.querySelectorAll('.todo')].filter((t) => !t.querySelector('input').checked);
     if (pend.length) herdadas = '<h2>Tarefas que ficaram</h2>' + pend.map((t) => t.outerHTML).join('');
   }
@@ -159,8 +167,22 @@ function notaHoje() {
 function duplicar() {
   const n = cur(); if (!n) return;
   X.flush();
-  X.newNote({ title: (n.title || 'Sem título') + ' (cópia)', html: n.html || '', tags: [...(n.tags || [])] });
-  X.toast('Nota duplicada 📋');
+  const copy = JSON.parse(JSON.stringify(n));
+  delete copy.id; delete copy.deleted; delete copy.remind; delete copy.reminded;
+  copy.title = (n.title || 'Sem título') + ' (cópia)';
+  X.newNote(copy);
+  X.toast('Nota duplicada com caderno, etiquetas e anexos 📋');
+}
+function proteger() {
+  const n = cur(); if (!n) return;
+  if (!n.protected) {
+    if (X.markProtectedUnlocked) X.markProtectedUnlocked(n.id);
+    updateNote((x) => { x.protected = true; });
+    X.toast('Nota protegida 🔐 Ela pede o PIN para abrir e fica fora da ponte.', 6000);
+  } else {
+    updateNote((x) => { delete x.protected; });
+    X.toast('Proteção retirada desta nota.');
+  }
 }
 
 async function compartilhar() {
@@ -176,6 +198,7 @@ async function compartilhar() {
 
 function ouvir() {
   const n = cur(); if (!n) return;
+  X.flush();
   if (!('speechSynthesis' in window)) { X.toast('Este aparelho não tem leitura em voz alta.'); return; }
   if (speechSynthesis.speaking) { speechSynthesis.cancel(); X.toast('Leitura parada.'); return; }
   const u = new SpeechSynthesisUtterance((n.title ? n.title + '. ' : '') + strip(n.html));
@@ -226,10 +249,11 @@ function ligacoes() {
 /* ================= estatísticas e Kanban ================= */
 function estatisticas() {
   const notas = X.liveNotes().filter((n) => !n.trashed);
-  const palavras = notas.reduce((s, n) => s + ((n.text || '').trim() ? n.text.trim().split(/\s+/).length : 0), 0);
+  const palavras = notas.reduce((s, n) => s + (!n.protected && (n.text || '').trim() ? n.text.trim().split(/\s+/).length : 0), 0);
   let tarefas = 0, feitas = 0;
   notas.forEach((n) => {
-    const d = document.createElement('div'); d.innerHTML = n.html || '';
+    if (n.protected) return;
+    const d = document.createElement('div'); d.innerHTML = X.sanitize(n.html || '');
     d.querySelectorAll('.todo input').forEach((i) => { tarefas++; if (i.checked) feitas++; });
   });
   const anexos = notas.reduce((s, n) => s + (n.atts || []).length, 0);
@@ -239,6 +263,7 @@ function estatisticas() {
     + linha('Palavras escritas', palavras) + linha('Tarefas', `${feitas} de ${tarefas} concluídas`)
     + linha('Anexos no Drive', anexos) + linha('Lembretes ativos', notas.filter((n) => n.remind).length)
     + linha('Favoritas', notas.filter((n) => n.fav).length)
+    + linha('Notas protegidas', notas.filter((n) => n.protected).length)
     + linha('Na lixeira', X.liveNotes().filter((n) => n.trashed).length);
   $('#dlg-stats').showModal();
 }
@@ -249,7 +274,7 @@ function kanban() {
   $('#kanban-cols').innerHTML = STATUS.map(([st, nome], i) => {
     const col = notas.filter((n) => (n.status || 'fazer') === st);
     return `<div class="kb-col"><h4>${nome} (${col.length})</h4>${col.map((n) => `
-      <div class="kb-card"><b data-open="${esc(n.id)}">${esc(n.title || 'Sem título')}</b>
+      <div class="kb-card"><b data-open="${esc(n.id)}">${n.protected ? '🔐 ' : ''}${esc(n.title || 'Sem título')}</b>
       <div class="row">${i > 0 ? `<button type="button" data-move="${esc(n.id)}|${STATUS[i - 1][0]}">◀</button>` : ''}
       ${i < 2 ? `<button type="button" data-move="${esc(n.id)}|${STATUS[i + 1][0]}">▶</button>` : ''}</div></div>`).join('')
       || '<p class="muted">Vazio</p>'}</div>`;
@@ -260,30 +285,57 @@ function kanban() {
 
 /* ================= importar ================= */
 async function importar(files) {
-  let criadas = 0, atualizadas = 0;
+  let criadas = 0, atualizadas = 0, puladas = 0;
   for (const f of files) {
     const texto = await f.text();
     if (/\.json$/i.test(f.name)) {
       let dados;
       try { dados = JSON.parse(texto); } catch (_) { X.toast('Arquivo de backup inválido: ' + f.name, 5000); continue; }
-      for (const b of dados.cadernos || []) {
+      const livros = Array.isArray(dados.cadernos) ? dados.cadernos.filter((b) => b && b.id && b.name) : [];
+      const notas = Array.isArray(dados.notas) ? dados.notas.filter((n) => n && n.id) : [];
+      if (!livros.length && !notas.length) { X.toast('Esse arquivo não parece um backup do Anotaí.', 5000); continue; }
+      const novas = notas.filter((n) => !X.S.notes.has(n.id)).length;
+      const maisNovas = notas.filter((n) => { const a = X.S.notes.get(n.id); return a && (n.updated || 0) > (a.updated || 0); }).length;
+      const ok = await X.askConfirm('Importar backup',
+        `${f.name}: ${notas.length} nota(s) e ${livros.length} caderno(s). ${novas} nova(s), ${maisNovas} mais nova(s) que as daqui. Nota mais antiga do arquivo não sobrescreve a daqui. Importar?`,
+        'Importar');
+      if (!ok) { puladas += notas.length; continue; }
+      for (const b of livros) {
         const atual = X.S.books.get(b.id);
-        if (!atual || (b.updated || 0) > (atual.updated || 0)) { X.S.books.set(b.id, b); X.persist('books', b); }
+        const limpo = { id: String(b.id), name: String(b.name).slice(0, 120), color: b.color || '#00a82d',
+          order: typeof b.order === 'number' ? b.order : undefined, created: b.created || Date.now(),
+          updated: b.updated || Date.now(), deleted: !!b.deleted };
+        if (!atual || (limpo.updated || 0) > (atual.updated || 0)) { X.S.books.set(limpo.id, limpo); X.persist('books', limpo); }
       }
-      for (const n of dados.notas || []) {
+      for (const n of notas) {
         const atual = X.S.notes.get(n.id);
-        if (!atual) { X.S.notes.set(n.id, n); X.persist('notes', n); criadas++; }
-        else if ((n.updated || 0) > (atual.updated || 0)) { X.S.notes.set(n.id, n); X.persist('notes', n); atualizadas++; }
+        const limpa = Object.assign({}, n, {
+          id: String(n.id), title: String(n.title || '').slice(0, 500),
+          html: X.sanitize(n.html || ''), tags: Array.isArray(n.tags) ? n.tags.map(String).slice(0, 50) : [],
+          atts: Array.isArray(n.atts) ? n.atts.slice(0, 50) : [],
+        });
+        limpa.text = strip(limpa.html).replace(/\s+/g, ' ').trim();
+        if (!atual) { X.S.notes.set(limpa.id, limpa); X.persist('notes', limpa); criadas++; }
+        else if ((limpa.updated || 0) > (atual.updated || 0)) { X.S.notes.set(limpa.id, limpa); X.persist('notes', limpa); atualizadas++; }
+        else puladas++;
       }
+      if (Array.isArray(dados.modelos)) {
+        try { localStorage.setItem('anotai.myTemplates', JSON.stringify(dados.modelos.slice(0, 100))); renderMyTpl(); } catch (_) {}
+      }
+      if (dados.tema) applyTheme(dados.tema);
+      if (dados.letra && X.setFontSize) X.setFontSize(dados.letra, false);
     } else {
       const titulo = f.name.replace(/\.(txt|md)$/i, '');
-      const html = texto.split(/\n{2,}/).map((p) => '<div>' + esc(p).replace(/\n/g, '<br>') + '</div>').join('');
+      const jaTem = X.liveNotes().some((n) => (n.title || '') === titulo &&
+        (n.text || '').replace(/\s+/g, ' ').trim() === texto.replace(/\s+/g, ' ').trim());
+      if (jaTem) { puladas++; continue; }
+      const html = texto.split(/\n{2,}/).map((par) => '<div>' + esc(par).replace(/\n/g, '<br>') + '</div>').join('');
       X.newNote({ title: titulo, html });
       criadas++;
     }
   }
   X.render();
-  X.toast(`Importação pronta: ${criadas} nota(s) nova(s)${atualizadas ? `, ${atualizadas} atualizada(s)` : ''} ✅`, 5000);
+  X.toast(`Importação pronta: ${criadas} nova(s)${atualizadas ? `, ${atualizadas} atualizada(s)` : ''}${puladas ? `, ${puladas} já estava(m) aqui` : ''} ✅`, 6000);
 }
 
 /* ================= modelos próprios ================= */
@@ -319,9 +371,9 @@ function comandos() {
     const q = input.value.trim().toLowerCase();
     const notas = X.liveNotes().filter((n) => !n.trashed && (!q || (n.title || '').toLowerCase().includes(q))).slice(0, 8);
     list.innerHTML =
-      acoes.filter(([nome]) => !q || nome.toLowerCase().includes(q))
-        .map(([nome], i) => `<div class="hist-item"><div class="tx"><b>${esc(nome)}</b></div><button type="button" data-cmd="${i}">Ir</button></div>`).join('')
-      + notas.map((n) => `<div class="hist-item"><div class="tx"><b>📝 ${esc(n.title || 'Sem título')}</b></div><button type="button" data-note="${esc(n.id)}">Abrir</button></div>`).join('');
+      acoes.map(([nome], i) => [nome, i]).filter(([nome]) => !q || nome.toLowerCase().includes(q))
+        .map(([nome, i]) => `<div class="hist-item"><div class="tx"><b>${esc(nome)}</b></div><button type="button" data-cmd="${i}">Ir</button></div>`).join('')
+      + notas.map((n) => `<div class="hist-item"><div class="tx"><b>${n.protected ? '🔐' : '📝'} ${esc(n.title || 'Sem título')}</b></div><button type="button" data-note="${esc(n.id)}">Abrir</button></div>`).join('');
     list._acoes = acoes;
   };
   input.oninput = desenha;
@@ -345,18 +397,40 @@ function substituir(todas) {
   const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
   const nodes = [];
   while (walker.nextNode()) nodes.push(walker.currentNode);
+  const sensivel = $('#find-case') && $('#find-case').checked;
+  const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), sensivel ? 'g' : 'gi');
   for (const nd of nodes) {
-    if (!nd.nodeValue.includes(q)) continue;
-    if (todas) { trocas += nd.nodeValue.split(q).length - 1; nd.nodeValue = nd.nodeValue.split(q).join(r); }
-    else { nd.nodeValue = nd.nodeValue.replace(q, r); trocas = 1; break; }
+    const achados = nd.nodeValue.match(re);
+    if (!achados) continue;
+    if (todas) { trocas += achados.length; nd.nodeValue = nd.nodeValue.replace(re, r); }
+    else { nd.nodeValue = nd.nodeValue.replace(re, r); trocas = 1; break; }
   }
   X.saveSoon();
   $('#find-msg').textContent = trocas ? `${trocas} troca(s) feita(s) ✅` : 'Não achei esse texto na nota.';
 }
 
+function renderEmoji() {
+  const emojis = ['⭐','❤️','✅','📌','📅','⏰','💡','🔥','🎉','😀','😂','😍','🤔','👍','👏','🙏','💪','🚀','📚','✏️','💰','🏠','🚗','🍎','☕','🌿','☀️','🌙','⚠️','❗','❓','➡️'];
+  $('#emoji-grid').innerHTML = emojis.map((e) => `<button type="button" data-emoji="${e}" aria-label="Inserir ${e}">${e}</button>`).join('');
+}
+function applyFontSize(name, save = true) {
+  const v = ['pequena','normal','grande'].includes(name) ? name : 'normal';
+  document.body.classList.remove('font-pequena','font-grande');
+  if (v !== 'normal') document.body.classList.add('font-' + v);
+  const sel = $('#sel-font-size'); if (sel) sel.value = v;
+  if (X) X.S.fontSize = v;
+  if (save) {
+    try { localStorage.setItem('anotai.fontSize', v); } catch (_) {}
+    if (X && X.Sync && X.Sync.user()) X.Sync.pushMeta('app', { theme: themeName, sort: X.S.sort, fontSize: v, updatedAt: Date.now() }).catch(() => {});
+  }
+  return v;
+}
+try { applyFontSize(localStorage.getItem('anotai.fontSize') || 'normal', false); } catch (_) {}
+
 /* ================= ligação com a tela ================= */
 export const Extras = {
   applyTheme,
+  applyFontSize,
   themeName: () => themeName,
   closeMenus,
   init(ctx) {
@@ -365,7 +439,7 @@ export const Extras = {
     document.querySelectorAll('[data-menu]').forEach((b) => {
       b.addEventListener('click', (e) => { e.stopPropagation(); toggleMenu(b.dataset.menu, b); });
     });
-    document.addEventListener('click', (e) => { if (!e.target.closest('.menu')) closeMenus(); });
+    document.addEventListener('click', (e) => { if (!e.target.closest('.menu') || e.target.closest('.menu button')) closeMenus(); });
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') closeMenus();
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); comandos(); }
@@ -376,10 +450,12 @@ export const Extras = {
       fav: () => updateNote((n) => { n.fav = !n.fav; }, null),
       archive: () => { updateNote((n) => { n.archived = !n.archived; }); X.toast(cur() && cur().archived ? 'Nota arquivada 📦' : 'Nota desarquivada'); },
       done: () => updateNote((n) => { n.done = !n.done; n.status = n.done ? 'feito' : 'fazer'; }),
-      dup: duplicar, share: compartilhar, listen: ouvir, dictate: ditar, focus: foco,
+      dup: duplicar, share: compartilhar, listen: ouvir, dictate: ditar, focus: foco, protect: proteger,
+      undo: () => { X.restoreRange(); document.execCommand('undo'); X.saveSoon(); },
+      redo: () => { X.restoreRange(); document.execCommand('redo'); X.saveSoon(); },
       links: ligacoes, find: localizar,
       datetime: () => { X.restoreRange(); document.execCommand('insertText', false, new Date().toLocaleString('pt-BR') + ' '); X.saveSoon(); },
-      emoji: () => { X.restoreRange(); document.execCommand('insertText', false, '⭐ '); X.saveSoon(); },
+      emoji: () => { renderEmoji(); $('#dlg-emoji').showModal(); },
     };
     document.querySelectorAll('[data-xact]').forEach((b) => {
       b.addEventListener('click', () => { closeMenus(); const f = xact[b.dataset.xact]; if (f) f(); });
@@ -408,6 +484,15 @@ export const Extras = {
     $('#theme-grid').addEventListener('click', (e) => {
       const b = e.target.closest('[data-theme]');
       if (b) { applyTheme(b.dataset.theme); X.toast('Tema ' + b.dataset.theme + ' aplicado 🎨', 1800); }
+    });
+
+    $('#emoji-grid').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-emoji]');
+      if (!b) return;
+      $('#dlg-emoji').close();
+      X.restoreRange();
+      document.execCommand('insertText', false, b.dataset.emoji + ' ');
+      X.saveSoon();
     });
 
     // paleta
@@ -445,6 +530,7 @@ export const Extras = {
     renderMyTpl();
     $('#btn-save-tpl').onclick = () => {
       const n = cur(); if (!n) return;
+      if (n.protected) { X.toast('Nota protegida não vira modelo, para não guardar cópia aberta dela.', 5000); return; }
       X.flush();
       const list = myTpl();
       list.push({ title: n.title || 'Modelo', html: n.html || '', tags: n.tags || [] });
@@ -470,5 +556,7 @@ export const Extras = {
   onOpen(n) {
     const fav = $('#btn-fav');
     if (fav) { fav.classList.toggle('on', !!n.fav); fav.textContent = n.fav ? '⭐' : '☆'; }
+    const prot = $('#menu-protect');
+    if (prot) prot.textContent = n.protected ? '🔓 Tirar proteção da nota' : '🔐 Proteger nota';
   },
 };

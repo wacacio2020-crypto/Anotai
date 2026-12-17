@@ -90,11 +90,12 @@ function setRemind(n, ts) {
 }
 
 function fire(n) {
-  const t = '🔔 ' + (n.title || 'Lembrete');
-  X.toast(t, 7000);
+  const masked = n.protected || (X.Lock && X.Lock.isLocked());
+  const t = masked ? '🔔 Você tem um lembrete no Anotaí' : '🔔 ' + (n.title || 'Lembrete');
+  if (!masked) X.toast(t, 7000);
   if ('Notification' in window && Notification.permission === 'granted') {
     try {
-      const nn = new Notification(t, { body: (n.text || '').slice(0, 110), icon: 'icons/icon-192.png', tag: n.id });
+      const nn = new Notification(t, { body: masked ? 'Desbloqueie para ver.' : (n.text || '').slice(0, 110), icon: 'icons/icon-192.png', tag: n.id });
       nn.onclick = () => { window.focus(); X.openNote(n.id); nn.close(); };
     } catch (_) { /* alguns aparelhos não permitem */ }
   }
@@ -106,7 +107,7 @@ function checkReminders() {
   if (!due.length) return;
   due.forEach((n) => { n.reminded = true; n.updated = now; X.persist('notes', n); });
   due.slice(0, 3).forEach(fire);
-  if (due.length > 3) X.toast(`🔔 Mais ${due.length - 3} lembretes venceram. Veja em "Lembretes".`, 7000);
+  if (due.length > 3 && !(X.Lock && X.Lock.isLocked())) X.toast(`🔔 Mais ${due.length - 3} lembretes venceram. Veja em "Lembretes".`, 7000);
   X.render();
   const c = cur();
   if (c) renderRemindBar(c);
@@ -262,7 +263,14 @@ async function startRecording() {
     if (!r.keep || !chunks.length) return;
     const type = mr.mimeType || 'audio/webm';
     const ext = type.includes('mp4') ? 'm4a' : 'webm';
-    X.handleAttach(new File(chunks, `Gravação ${stamp()}.${ext}`, { type }), 'audio');
+    const file = new File(chunks, `Gravação ${stamp()}.${ext}`, { type });
+    Promise.resolve(X.handleAttach(file, 'audio')).then((ok) => {
+      if (ok) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(file); a.download = file.name;
+      document.body.appendChild(a); a.click(); a.remove();
+      X.toast('Não foi para o Drive: baixei a gravação neste aparelho para não perder 🎙️', 7000);
+    });
   };
   $('#rec-t').textContent = '0:00';
   $('#rec-bar').hidden = false;
@@ -293,6 +301,13 @@ async function checkUpdate() {
 export const Features = {
   init(ctx) {
     X = ctx;
+    if (X.Lock && X.Lock.onChange) X.Lock.onChange((locked) => {
+      if (!locked) return;
+      try { speechSynthesis.cancel(); } catch (e) {}
+      if (rec) { rec.keep = false; try { if (rec.mr.state !== 'inactive') rec.mr.stop(); } catch (e) {} }
+      stopCam();
+      const dlg = $('#dlg-cam'); if (dlg && dlg.open) dlg.close();
+    });
     document.execCommand('styleWithCSS', false, true);
 
     // paleta

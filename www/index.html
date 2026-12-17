@@ -8,13 +8,13 @@
 <title>Anotaí</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id="lock" class="lock"></div>
 <div id="pal" class="pal" hidden></div>
-<div id="upd" class="upd" hidden>Nova versão <b id="upd-v"></b> do Anotaí disponível. <a id="upd-a" target="_blank" rel="noopener">Baixar</a><button id="upd-x" title="Fechar">✕</button></div>
+<div id="upd" class="upd" role="status" aria-live="polite" hidden>Nova versão <b id="upd-v"></b> do Anotaí disponível. <a id="upd-a" target="_blank" rel="noopener">Baixar</a><button id="upd-x" title="Fechar">✕</button></div>
 
 <div id="app" class="app" data-pane="list">
   <aside id="side" class="side">
@@ -24,7 +24,7 @@
       <button id="btn-today" class="btn-tpl">📅 Hoje</button>
       <button id="btn-tpl" class="btn-tpl">📋 Modelos</button>
     </div>
-    <input id="search" class="search" type="search" placeholder="Buscar… &quot;frase&quot;, -termo, #etiqueta" autocomplete="off">
+    <input id="search" class="search" type="search" placeholder="Buscar… &quot;frase&quot;, -termo, #etiqueta" autocomplete="off" aria-label="Buscar notas">
     <nav id="nav" class="nav"></nav>
     <details id="more-tools" class="more-tools">
       <summary>🧰 Mais ferramentas</summary>
@@ -54,16 +54,18 @@
 
   <section id="list" class="list">
     <header class="list-head">
-      <button id="btn-menu" class="icon-btn menu-btn" title="Menu">☰</button>
+      <button id="btn-menu" class="icon-btn menu-btn" title="Menu" aria-label="Abrir menu">☰</button>
       <div><h2 id="list-title">Todas as notas</h2><small id="list-count"></small></div>
-      <select id="sel-sort" title="Ordenar notas">
+      <button id="btn-search-mobile" class="icon-btn menu-btn" title="Buscar" aria-label="Buscar notas">🔎</button>
+      <select id="sel-sort" title="Ordenar notas" aria-label="Ordenar notas">
         <option value="recent">Mais recentes</option>
         <option value="az">A–Z</option>
         <option value="old">Mais antigas</option>
         <option value="manual">Manual (arrastar)</option>
       </select>
-      <button id="btn-new2" class="icon-btn new-btn" title="Nova nota">＋</button>
+      <button id="btn-new2" class="icon-btn new-btn" title="Nova nota" aria-label="Nova nota">＋</button>
     </header>
+    <div id="list-actions" class="list-actions" hidden></div>
     <div id="notes" class="notes"></div>
   </section>
 
@@ -74,11 +76,11 @@
     </div>
     <div id="pane" class="pane" hidden>
       <div class="ed-top">
-        <button id="btn-back" class="icon-btn back-btn" title="Voltar">←</button>
-        <select id="sel-book" title="Caderno"></select>
-        <input id="tags" class="tags" placeholder="etiquetas, separadas por vírgula">
-        <button id="btn-fav" class="icon-btn" title="Favoritar">☆</button>
-        <button id="btn-pin" class="icon-btn" title="Fixar">📌</button>
+        <button id="btn-back" class="icon-btn back-btn" title="Voltar" aria-label="Voltar para a lista">←</button>
+        <select id="sel-book" title="Caderno" aria-label="Caderno da nota"></select>
+        <input id="tags" class="tags" placeholder="etiquetas, separadas por vírgula" aria-label="Etiquetas da nota">
+        <button id="btn-fav" class="icon-btn" title="Favoritar" aria-label="Favoritar nota">☆</button>
+        <button id="btn-pin" class="icon-btn" title="Fixar" aria-label="Fixar nota">📌</button>
       </div>
       <div id="rec-bar" class="rec-bar" hidden>
         <span class="rec-dot"></span> Gravando <b id="rec-t">0:00</b>
@@ -108,7 +110,7 @@
         </select></label>
         <label>Vencimento <input id="inp-due" type="date"></label>
       </div>
-      <input id="title" class="title pad" placeholder="Título" autocomplete="off">
+      <input id="title" class="title pad" placeholder="Título" autocomplete="off" maxlength="200" aria-label="Título da nota">
       <div class="toolbar pad" id="toolbar">
         <button data-cmd="bold" title="Negrito (Ctrl+B)"><b>N</b></button>
         <button data-cmd="italic" title="Itálico (Ctrl+I)"><i>I</i></button>
@@ -135,7 +137,12 @@
           <button data-xact="datetime">🕒 Data e hora</button>
         </div>
         <div id="menu-more" class="menu" hidden>
+          <button data-xact="undo">↩️ Desfazer</button>
+          <button data-xact="redo">↪️ Refazer</button>
           <button data-cmd="strikeThrough">Tachado</button>
+          <button data-block="h3">Título 3</button>
+          <button data-cmd="indent">Aumentar recuo</button>
+          <button data-cmd="outdent">Diminuir recuo</button>
           <button data-act="color">Cor do texto</button>
           <button data-act="hilite">🖍️ Marca-texto</button>
           <button data-block="p">¶ Parágrafo</button>
@@ -152,6 +159,7 @@
           <button data-xact="fav">⭐ Favoritar</button>
           <button data-xact="done">✓ Concluir / reabrir</button>
           <button data-xact="archive">📦 Arquivar / desarquivar</button>
+          <button data-xact="protect" id="menu-protect">🔐 Proteger nota</button>
           <button data-xact="dup">📋 Duplicar nota</button>
           <button data-xact="share">↗️ Compartilhar</button>
           <button data-xact="links">🔗 Ligações [[Título]]</button>
@@ -163,7 +171,7 @@
         <input id="file-img" type="file" accept="image/*" hidden>
         <input id="file-any" type="file" hidden>
       </div>
-      <div id="body" class="body pad" contenteditable="true" spellcheck="true"></div>
+      <div id="body" class="body pad" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Texto da nota"></div>
       <div id="atts" class="atts pad"></div>
       <footer id="ed-foot" class="ed-foot pad"></footer>
     </div>
@@ -177,12 +185,13 @@
     <div id="conta-out">
       <button type="button" id="btn-google" class="g-btn">Conectar Google para sincronizar</button>
       <p class="muted center">O Google fica só aqui dentro, para sincronizar. A entrada é sempre com PIN e biometria.</p>
-      <input id="em" type="email" placeholder="e-mail" autocomplete="email">
-      <input id="pw" type="password" placeholder="senha (mín. 6)" autocomplete="current-password">
+      <details class="email-login"><summary>Já tenho conta: conectar com e-mail</summary>
+      <input id="em" type="email" placeholder="e-mail" autocomplete="email" aria-label="E-mail">
+      <input id="pw" type="password" placeholder="senha (mín. 6)" autocomplete="current-password" aria-label="Senha">
       <div class="row">
         <button type="button" id="btn-em-in">Entrar</button>
         <button type="button" id="btn-em-new">Criar conta</button>
-      </div>
+      </div></details>
     </div>
     <div id="conta-in" hidden>
       <button type="button" id="btn-drive2">Conectar o Google Drive (anexos)</button>
@@ -196,7 +205,7 @@
     <input id="pin2" type="password" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="Repita o PIN novo">
     <button type="button" id="btn-lock-change">Trocar PIN (vale em todos os aparelhos)</button>
     <button type="button" id="btn-bio" hidden></button>
-    <label class="lbl">Bloquear ao voltar para o app depois de
+    <label class="lbl">Bloquear depois de
       <select id="sel-auto">
         <option value="0">sair dele</option>
         <option value="1">1 minuto</option>
@@ -208,6 +217,18 @@
     <button type="button" id="btn-lock-now">🔒 Bloquear agora</button>
     <p id="lock-msg" class="msg"></p>
     <hr>
+    <h4 class="sec">Preferências</h4>
+    <label class="lbl">Tamanho da letra da nota
+      <select id="sel-font-size">
+        <option value="pequena">Pequena</option>
+        <option value="normal" selected>Normal</option>
+        <option value="grande">Grande</option>
+      </select>
+    </label>
+    <hr>
+    <h4 class="sec">Backup</h4>
+    <p id="backup-info" class="muted">Backup automático no seu Drive quando ele estiver conectado (mantém as 5 cópias mais recentes).</p>
+    <button type="button" id="btn-backup-drive">☁️ Fazer backup no Drive agora</button>
     <button type="button" id="btn-export">Exportar tudo (backup .json)</button>
     <p id="conta-msg" class="msg"></p>
     <div class="row end"><button value="close">Fechar</button></div>
@@ -322,6 +343,7 @@
     <h3>🔎 Localizar e substituir</h3>
     <input id="find-q" placeholder="Procurar por">
     <input id="find-r" placeholder="Trocar por">
+    <label class="lbl"><span><input type="checkbox" id="find-case" style="width:auto"> Diferenciar maiúsculas</span></label>
     <div class="row">
       <button type="button" id="find-one">Trocar uma</button>
       <button type="button" id="find-all">Trocar todas</button>
@@ -339,7 +361,52 @@
   </form>
 </dialog>
 
-<div id="toast" class="toast" hidden></div>
+<dialog id="dlg-ask" class="dlg">
+  <form method="dialog">
+    <h3 id="ask-title">Confirmar</h3>
+    <p id="ask-msg" class="muted"></p>
+    <input id="ask-input" autocomplete="off" hidden>
+    <div class="row">
+      <button type="button" id="ask-cancel">Cancelar</button>
+      <button type="button" id="ask-ok" class="g-btn">Confirmar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-protected" class="dlg">
+  <form method="dialog">
+    <h3>🔐 Nota protegida</h3>
+    <p class="muted">Digite o PIN para abrir esta nota. É uma trava extra de tela: o conteúdo não é criptografado e a nota fica fora da ponte entre cadernos.</p>
+    <input id="protected-pin" type="password" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="PIN" aria-label="PIN da nota protegida">
+    <p id="protected-msg" class="msg" role="alert" aria-live="polite"></p>
+    <button type="button" id="protected-bio" hidden>👆 Abrir com digital / rosto</button>
+    <div class="row">
+      <button type="button" id="protected-cancel">Cancelar</button>
+      <button type="button" id="protected-ok" class="g-btn">Abrir nota</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-preview" class="dlg wide">
+  <form method="dialog">
+    <h3 id="preview-title">Anexo</h3>
+    <div id="preview-body" class="preview-body"></div>
+    <div class="row">
+      <button type="button" id="preview-download">⬇️ Baixar</button>
+      <button value="close">Fechar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-emoji" class="dlg">
+  <form method="dialog">
+    <h3>⭐ Emoji</h3>
+    <div id="emoji-grid" class="emoji-grid"></div>
+    <div class="row end"><button value="close">Fechar</button></div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>

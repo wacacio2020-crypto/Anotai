@@ -89,3 +89,26 @@ capacitor.config.json   configuração do app Android
   paleta de comandos (Ctrl+K), Kanban, estatísticas, importar backup/.txt/.md,
   modelos próprios, localizar e substituir, compartilhar, ouvir/ditar, Modo Foco
   e ligações `[[Título]]`.
+
+## Melhorias desta rodada (cache `anotai-v9`)
+
+- **Nota protegida** em **⋯ Nota › Proteger nota**: pede PIN/biometria para abrir,
+  fica mascarada na lista e fora da busca e da ponte entre cadernos. É trava extra
+  de tela, não criptografia — o backup continua sendo arquivo comum, sem senha.
+- **Backup automático no Google Drive** quando o Drive está conectado (no máximo
+  uma vez por dia, mantendo as 5 cópias mais recentes) e botão manual em
+  **Conta › Backup**. Importar backup mostra o resumo antes e não duplica `.txt/.md`.
+- **Prévia de anexo dentro do app**: PDF, imagem, vídeo, áudio e texto abrem sem
+  baixar; imagem da nota amplia ao tocar.
+- Correções: Ctrl+K filtrado abria a ação errada; duplicar perdia caderno/campos/
+  anexos; lembrete com o app bloqueado mostrava título e texto; menus ficavam
+  abertos depois do toque; paleta de cores podia cortar embaixo.
+- Barra do editor em uma linha no celular, busca na lista do celular, tamanho da
+  letra em **Conta › Preferências**, esvaziar lixeira, limpar notas vazias,
+  desfazer/refazer e Título 3 no menu **Mais**, paleta de emojis de verdade,
+  diálogos próprios no lugar das janelinhas do navegador, cores de aviso/erro/
+  código seguindo o tema, lista desenhando 200 notas por vez e atalhos/
+  compartilhar para o app instalado.
+- Sincronização mais honesta: status mostra envio pendente, **Sincronizar agora**
+  manda só o que mudou, edição ao mesmo tempo em dois aparelhos vira cópia
+  `#conflito` e o PIN da conta não é sobrescrito por cópia velha.

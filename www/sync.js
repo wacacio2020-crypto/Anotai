@@ -5,7 +5,7 @@ import { firebaseConfig } from './firebase-config.js';
 const V = '10.14.1';
 const CDN = `https://www.gstatic.com/firebasejs/${V}/`;
 const TOK_KEY = 'anotai.driveToken';
-const LIMIT = 950000; // limite de ~1 MB por documento do Firestore
+const LIMIT = 950000; // limite de ~1 MB por documento do Firestore (em bytes)
 
 let fb = null;
 let user = null;
@@ -85,7 +85,7 @@ export const Sync = {
         unsubs.push(fb.fsM.onSnapshot(col, (snap) => {
           const docs = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
           cb.onRemote(kind, docs);
-          cb.onStatus(snap.metadata.fromCache ? 'Offline (será sincronizado depois)' : 'Sincronizado agora · ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
+          cb.onStatus(snap.metadata.hasPendingWrites ? 'Enviando alterações…' : snap.metadata.fromCache ? 'Offline (será sincronizado depois)' : 'Sincronizado agora · ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
         }, (err) => cb.onStatus('Erro de sincronização: ' + (err.code || err.message))));
       }
     });
@@ -94,7 +94,7 @@ export const Sync = {
   async push(kind, obj) {
     if (!fb || !user) return;
     const data = JSON.parse(JSON.stringify(obj)); // remove undefined
-    if (JSON.stringify(data).length > LIMIT) {
+    if (new TextEncoder().encode(JSON.stringify(data)).length > LIMIT) {
       throw new Error('Esta nota é grande demais para sincronizar (limite ~1 MB). Use o Drive para as imagens.');
     }
     await fb.fsM.setDoc(fb.fsM.doc(fb.db, 'users', user.uid, kind, obj.id), data);

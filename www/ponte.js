@@ -62,9 +62,13 @@ let store = (() => {
   } catch (e) { /* segue com o padrão */ }
   return storeDefault();
 })();
+let storeWarned = false;
 function saveStore() {
   try { localStorage.setItem(PONTE_KEY, JSON.stringify(store)); }
-  catch (e) { console.error('Ponte: não consegui guardar o mapa da ponte:', e); }
+  catch (e) {
+    console.error('Ponte: não consegui guardar o mapa da ponte:', e);
+    if (!storeWarned) { storeWarned = true; toast('⚠️ Não consegui guardar o mapa da ponte neste aparelho. Faça um backup.', 8000); }
+  }
 }
 const state = {
   backend: null,
@@ -144,7 +148,7 @@ function cleanDoc(doc) {
 }
 function plainTextOf(html) {
   const div = document.createElement('div');
-  div.innerHTML = html || '';
+  div.innerHTML = X && X.sanitize ? X.sanitize(html || '') : '';
   return (div.textContent || '').replace(/\s+/g, ' ').trim();
 }
 
@@ -174,7 +178,7 @@ function placeholderHtml(meta, i) {
 function stripPlaceholders(html) {
   if (!html || !String(html).includes('data-ponte-anexo')) return html || '';
   const div = document.createElement('div');
-  div.innerHTML = html || '';
+  div.innerHTML = X && X.sanitize ? X.sanitize(html || '') : '';
   div.querySelectorAll('[data-ponte-anexo]').forEach((el) => el.remove());
   return div.innerHTML;
 }
@@ -183,7 +187,7 @@ function stripPlaceholders(html) {
 function draftHtmlAndAtts(note, entry) {
   const localAtts = Array.isArray(note.atts) ? note.atts : [];
   const div = document.createElement('div');
-  div.innerHTML = note.html || '';
+  div.innerHTML = X.sanitize(note.html || '');
   const driveImgs = [];
   const metas = localAtts.slice(0, 20).map(attachmentMeta);
   div.querySelectorAll('img[data-drive]').forEach((img) => {
@@ -1207,13 +1211,14 @@ function maybeStart() {
 function dryRun() {
   const notes = X.liveNotes();
   const report = { total: notes.length, viajam: 0, protegida: 0, grande: 0,
-    cadernos: X.liveBooks().length, anexos: 0, titulosRepetidos: 0 };
+    cadernos: X.liveBooks().length, anexos: 0, anexosCortados: 0, titulosRepetidos: 0 };
   const titles = {};
   notes.forEach((n) => {
     const skip = noteSkipReason(n);
     if (skip) report[skip]++;
     else if (!isEmptyNote(n) || entryForNote(n)) report.viajam++;
     if ((Array.isArray(n.atts) && n.atts.length) || /data-drive=/.test(n.html || '')) report.anexos++;
+    if (Array.isArray(n.atts) && n.atts.length > 20) report.anexosCortados += n.atts.length - 20;
     const t = String(n.title || '').trim().toLowerCase();
     if (t) titles[t] = (titles[t] || 0) + 1;
   });
@@ -1230,10 +1235,9 @@ async function enable() {
   if (!state.user) { toast('Conecte a ponte com o seu Google primeiro (botão no painel).'); return; }
   if (!store.backupAt) { toast('Faça o backup primeiro (botão no painel). Sem backup conferido, a ponte não migra.'); return; }
   if (!store.dryRunAt) { toast('Faça o ensaio sem gravar primeiro, para ver o que vai viajar.'); return; }
-  const ok = confirm(
-    'Ligar a ponte neste aparelho?\n\n' +
+  const ok = await X.askConfirm('Ligar a ponte neste aparelho?',
     'As notas sem proteção do Anotaí vão para a casa comum e passam a conversar com os outros cadernos. ' +
-    'Nada é apagado aqui. Nota protegida fica fora. Desligar depois é um toque e não apaga nada.');
+    'Nada é apagado aqui. Nota protegida fica fora. Desligar depois é um toque e não apaga nada.', 'Ligar a ponte');
   if (!ok) return;
   store.enabled = true;
   if (!store.migratedAt) store.migratedAt = nowIso();
@@ -1306,11 +1310,11 @@ function renderPanel(wrap) {
       '<p>1) Backup — ' + (store.backupAt ? 'feito pelo painel em ' + esc(fmtDateTime(store.backupAt)) + ' ✓' : 'ainda não feito pelo painel.') + '</p>' +
       '<p>2) Ensaio sem gravar — ' + (store.dryRunAt ? 'feito em ' + esc(fmtDateTime(store.dryRunAt)) + ' ✓' : 'ainda não feito.') + '</p>';
     wrap.appendChild(steps);
-    wrap.appendChild(panelButton('💾 Fazer backup agora', 'ponte-btn', () => {
-      const ok = confirm('O backup é um arquivo comum, sem senha: quem tiver o arquivo lê suas notas. Guarde em lugar seguro. Baixar mesmo assim?');
+    wrap.appendChild(panelButton('💾 Fazer backup agora', 'ponte-btn', async () => {
+      const ok = await X.askConfirm('Fazer backup?', 'O backup é um arquivo comum, sem senha: quem tiver o arquivo lê suas notas. Guarde em lugar seguro. Baixar mesmo assim?', 'Baixar backup');
       if (!ok) return;
       X.flush();
-      const data = JSON.stringify({ app: 'Anotaí', exportado: nowIso(), cadernos: X.liveBooks(), notas: X.liveNotes() }, null, 2);
+      const data = JSON.stringify(X.backupData ? X.backupData() : { app: 'Anotaí', exportado: nowIso(), cadernos: X.liveBooks(), notas: X.liveNotes() }, null, 2);
       const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
       const a = document.createElement('a');
       a.href = url;
@@ -1353,7 +1357,7 @@ function renderPanel(wrap) {
     }));
     if (store.pendingDeletes.length) {
       wrap.appendChild(panelButton('🗑️ Confirmar as ' + store.pendingDeletes.length + ' exclusões pendentes', 'ponte-btn', async () => {
-        const ok = confirm('Confirmar que essas notas foram excluídas de verdade aqui? Elas sairão também dos outros cadernos.');
+        const ok = await X.askConfirm('Confirmar exclusões?', 'Confirmar que essas notas foram excluídas de verdade aqui? Elas sairão também dos outros cadernos.', 'Confirmar exclusões');
         if (ok) await syncNow('exclusoes-confirmadas', true);
         refreshPanel();
       }));
@@ -1389,6 +1393,7 @@ export const Ponte = {
   openPanel,
   status: statusText,
   syncNow: () => syncNow('teste'),
+  changed: () => scheduleSync('mudanca'),
   pullAll,
   dryRun,
   store: () => JSON.parse(JSON.stringify(store)),
@@ -1407,10 +1412,10 @@ export const Ponte = {
     // Envio com respiro: a conferência periódica agenda uma sincronização
     // (o hash decide o que realmente mudou; nada grava à toa).
     setInterval(() => {
-      if (store.enabled && state.user && unlocked() && !state.applying) {
+      if (store.enabled && state.user && unlocked() && !state.applying && !document.hidden) {
         if (state.pullPending) pullAll().catch(() => {});
         scheduleSync('rotina');
       }
-    }, 20000);
+    }, 60000);
   },
 };

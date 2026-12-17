@@ -22,8 +22,8 @@ function folderKey() {
   return 'anotai.driveFolder.' + (u ? u.uid : 'x');
 }
 
-async function folderId() {
-  try { const c = localStorage.getItem(folderKey()); if (c) return c; } catch (_) {}
+async function folderId(force = false) {
+  if (!force) { try { const c = localStorage.getItem(folderKey()); if (c) return c; } catch (_) {} }
   const q = encodeURIComponent(`name='${FOLDER}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
   const r = await (await call(`${API}?q=${q}&fields=files(id)&spaces=drive`)).json();
   let id = r.files && r.files[0] && r.files[0].id;
@@ -43,7 +43,16 @@ export const Drive = {
   ready: () => Sync.driveReady(),
 
   async upload(file, onProgress) {
-    const parent = await folderId();
+    let parent = await folderId();
+    try { return await this._upload(file, parent, onProgress); }
+    catch (e) {
+      if (!/\(404\)/.test(e.message || '')) throw e;
+      parent = await folderId(true); // pasta apagada/movida: recria e tenta de novo
+      return this._upload(file, parent, onProgress);
+    }
+  },
+
+  async _upload(file, parent, onProgress) {
     const type = file.type || 'application/octet-stream';
     const meta = { name: file.name, parents: [parent] };
 
@@ -95,6 +104,21 @@ export const Drive = {
       if (res.status === 200 || res.status === 201) return res.json();
     }
     throw new Error('Envio incompleto.');
+  },
+
+  async listBackups() {
+    let parent = await folderId();
+    const q = encodeURIComponent(`'${parent}' in parents and name contains 'anotai-backup' and trashed=false`);
+    try {
+      const r = await (await call(`${API}?q=${q}&fields=files(id,name,modifiedTime,size)&orderBy=modifiedTime desc&pageSize=20&spaces=drive`)).json();
+      return r.files || [];
+    } catch (e) {
+      if (!/\(404\)/.test(e.message || '')) throw e;
+      parent = await folderId(true);
+      const q2 = encodeURIComponent(`'${parent}' in parents and name contains 'anotai-backup' and trashed=false`);
+      const r = await (await call(`${API}?q=${q2}&fields=files(id,name,modifiedTime,size)&orderBy=modifiedTime desc&pageSize=20&spaces=drive`)).json();
+      return r.files || [];
+    }
   },
 
   async blob(id) {

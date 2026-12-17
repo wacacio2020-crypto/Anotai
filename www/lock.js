@@ -20,6 +20,8 @@ let waiting = null;      // função que libera o boot
 let typed = '';
 let hiddenAt = 0;
 let bound = false;
+let cloudUpdatedAt = 0;
+let idleTimer = null;
 let listeners = []; // avisados ao bloquear (true) e desbloquear (false)
 let cloud = null;        // { push(verifier), prove(), onAdopted() }
 let mode = 'pad';        // 'pad' | 'setup' | 'reset' | 'bio-offer'
@@ -201,6 +203,7 @@ async function forgot() {
 }
 
 function show(tryBio = true) {
+  clearTimeout(idleTimer);
   const c = load();
   locked = true;
   listeners.forEach((f) => { try { f(true); } catch (_) {} });
@@ -215,6 +218,7 @@ function show(tryBio = true) {
 
 function release() {
   clearInterval(waitTimer);
+  armIdle();
   locked = false;
   listeners.forEach((f) => { try { f(false); } catch (_) {} });
   typed = '';
@@ -257,14 +261,24 @@ async function submit() {
   }
 }
 
+function armIdle() {
+  clearTimeout(idleTimer);
+  const c = load();
+  const mins = c ? (c.auto ?? 5) : 5;
+  if (!c || locked || !mins) return;
+  idleTimer = setTimeout(() => { if (!locked && load()) show(false); }, mins * 60000);
+}
 function bindOnce() {
   if (bound) return;
   bound = true;
+  ['pointerdown', 'keydown', 'touchstart'].forEach((ev) =>
+    document.addEventListener(ev, () => { if (!locked) armIdle(); }, { passive: true }));
   document.addEventListener('visibilitychange', () => {
     const c = load();
     if (!c) return;
     if (document.hidden) { hiddenAt = Date.now(); return; }
     if (hiddenAt && !locked && (Date.now() - hiddenAt) / 60000 >= (c.auto ?? 5)) show(false);
+    else if (!locked) armIdle();
     hiddenAt = 0;
   });
 }
@@ -280,14 +294,19 @@ export const Lock = {
   // prova da nuvem mais recente que a daqui: adota (mantém biometria e trava deste aparelho)
   adoptCloud(v) {
     if (!v || !v.salt || !v.hash) return false;
+    cloudUpdatedAt = Math.max(cloudUpdatedAt, v.updatedAt || 0);
     const c = load();
     if (c && (v.updatedAt || 0) <= (c.updatedAt || 0)) return false;
     save({
       salt: v.salt, hash: v.hash, len: v.len || 4, updatedAt: v.updatedAt || 0,
       bio: c ? c.bio : null, auto: c ? (c.auto ?? 5) : 5,
       fails: c ? (c.fails || 0) : 0, until: c ? (c.until || 0) : 0,
+      cloudPending: false,
     });
-    if (locked && mode === 'pad') { typed = ''; buildPad(); }
+    // Aparelho novo com a tela de criar PIN aberta e a prova da conta
+    // chegando atrasada: troca para a tela de digitar o PIN existente,
+    // para ninguém criar um PIN novo por cima do da conta sem querer.
+    if (locked && (mode === 'pad' || mode === 'setup')) { typed = ''; buildPad(); }
     if (cloud && cloud.onAdopted) cloud.onAdopted();
     return true;
   },
@@ -295,10 +314,25 @@ export const Lock = {
   async pushCloud() {
     const c = load();
     if (!c || !cloud || !cloud.push) return false;
+    // Só envia prova nova de verdade: nunca sobrescreve um PIN mais
+    // recente da conta com a cópia velha deste aparelho.
+    if (!c.cloudPending && (c.updatedAt || 0) <= cloudUpdatedAt) return false;
+    if ((c.updatedAt || 0) < cloudUpdatedAt) return false;
     const ok = await cloud.push(verifierOf(c));
-    if (ok && c.cloudPending) save({ ...load(), cloudPending: false });
+    if (ok) {
+      cloudUpdatedAt = Math.max(cloudUpdatedAt, c.updatedAt || 0);
+      if (c.cloudPending) save({ ...load(), cloudPending: false });
+    }
     return !!ok;
   },
+  async verifyPin(pin) { return checkPin(String(pin || '').trim()); },
+  async verifyBio() {
+    const c = load();
+    if (!c || !c.bio) return false;
+    await bioCheck(c.bio);
+    return true;
+  },
+  hasBio: () => { const c = load(); return !!(c && c.bio); },
 
   // chamada antes de mostrar as notas; só resolve depois de desbloquear (ou criar o PIN)
   init(cloudVerifier) {
@@ -335,7 +369,7 @@ export const Lock = {
     save({ ...c, bio: await bioRegister() });
   },
   disableBio() { const c = load(); if (c) save({ ...c, bio: null }); },
-  setAuto(min) { const c = load(); if (c) save({ ...c, auto: Number(min) }); },
+  setAuto(min) { const c = load(); if (c) { save({ ...c, auto: Number(min) }); armIdle(); } },
   state: () => { const c = load(); return c ? { on: true, bio: !!c.bio, auto: c.auto ?? 5, len: c.len } : { on: false }; },
 
   // liga os botões do diálogo "Conta › Segurança"

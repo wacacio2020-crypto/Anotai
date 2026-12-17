@@ -1,5 +1,5 @@
 // Service worker do Anotaí: deixa o app abrir offline.
-const VER = 'anotai-v8';
+const VER = 'anotai-v9';
 const SHELL = [
   './', 'index.html', 'style.css', 'app.js', 'db.js', 'sync.js', 'drive.js', 'lock.js',
   'features.js', 'extras.js', 'ponte.js', 'export.js', 'templates.js', 'version.js',
@@ -11,7 +11,11 @@ self.addEventListener('install', (e) => {
   // cache:'reload' busca os arquivos novos na rede, sem reaproveitar
   // cópia velha do cache HTTP do navegador.
   const fresh = SHELL.map((u) => new Request(u, { cache: 'reload' }));
-  e.waitUntil(caches.open(VER).then((c) => c.addAll(fresh)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VER)
+    // Um arquivo faltando não pode derrubar o offline nem a barrinha
+    // de atualização: guarda o que der, um por um.
+    .then((c) => Promise.allSettled(fresh.map((r) => c.add(r))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
