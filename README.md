@@ -73,3 +73,19 @@ capacitor.config.json   configuração do app Android
 
 ## Atalhos
 `Ctrl+Alt+N` nova nota · `Ctrl+Alt+F` buscar · `Ctrl+S` salvar agora
+
+
+## Melhorias (Caderno Verde + NotaViva)
+
+- Entrada sempre bloqueada com PIN/biometria (não dá para desativar, só trocar);
+  o mesmo PIN vale em todos os aparelhos — na nuvem fica só a prova segura
+  (`users/{uid}/meta/security`). Google só dentro do app, para sincronizar;
+  "Esqueci o PIN" prova a identidade na conta Google do dono.
+- Cartão da conta com foto, nome, e-mail, estado e botão **☁ Sincronizar**.
+- 50 temas harmoniosos, lateral agrupada com **🧰 Mais ferramentas**, conta e
+  Bloquear fixos no pé, barra do editor enxuta com **Inserir ▾ / Mais ▾ / ⋯ Nota**.
+- Favoritas, Arquivadas, Prazos, Notas com tarefas, Nota de Hoje herdando tarefas,
+  busca com `"frase"`, `-termo` e `#etiqueta`, ordenar e arrastar para reordenar,
+  paleta de comandos (Ctrl+K), Kanban, estatísticas, importar backup/.txt/.md,
+  modelos próprios, localizar e substituir, compartilhar, ouvir/ditar, Modo Foco
+  e ligações `[[Título]]`.

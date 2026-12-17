@@ -3,6 +3,7 @@ import { Sync } from './sync.js';
 import { Drive } from './drive.js';
 import { Lock } from './lock.js';
 import { Features } from './features.js';
+import { Extras } from './extras.js';
 
 const $ = (s) => document.querySelector(s);
 const COLORS = ['#00a82d', '#ff6b35', '#1e88e5', '#e91e63', '#8e24aa', '#f9a825', '#00acc1', '#f4511e'];
@@ -14,7 +15,7 @@ const fmt = (t) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: 
 const tagColor = (t) => { let h = 0; for (const c of t) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
 const ZW = '​';
 
-const S = { notes: new Map(), books: new Map(), view: { t: 'all' }, q: '', cur: null, timer: null };
+const S = { notes: new Map(), books: new Map(), view: { t: 'all' }, q: '', cur: null, timer: null, unlocked: false, sort: localStorage.getItem('anotai.sort') || 'recent' };
 const app = $('#app'), nav = $('#nav'), notesEl = $('#notes'), body = $('#body'), title = $('#title'),
   tagsIn = $('#tags'), sel = $('#sel-book'), search = $('#search');
 let lastRange = null;
@@ -63,19 +64,39 @@ function visibleNotes() {
   let list = liveNotes();
   const v = S.view;
   if (S.q) {
-    const q = norm(S.q);
-    return list.filter((n) => !n.trashed && norm(n.title + ' ' + n.text + ' ' + (n.tags || []).join(' ')).includes(q))
-      .sort((a, b) => b.updated - a.updated);
+    // busca: "frase exata", -termo (excluir), #etiqueta e termos soltos, sem acento
+    const frases = [...S.q.matchAll(/"([^"]+)"/g)].map((m) => norm(m[1]));
+    const resto = S.q.replace(/"[^"]+"/g, ' ');
+    const termos = resto.split(/\s+/).filter(Boolean);
+    const excluir = termos.filter((t) => t.startsWith('-')).map((t) => norm(t.slice(1)));
+    const tags = termos.filter((t) => t.startsWith('#')).map((t) => norm(t.slice(1)));
+    const soltos = termos.filter((t) => !t.startsWith('-') && !t.startsWith('#')).map(norm);
+    return list.filter((n) => {
+      if (n.trashed) return false;
+      const texto = norm(n.title + ' ' + n.text + ' ' + (n.tags || []).join(' '));
+      return frases.every((f) => texto.includes(f))
+        && soltos.every((t) => texto.includes(t))
+        && excluir.every((t) => !texto.includes(t))
+        && tags.every((t) => (n.tags || []).some((x) => norm(x) === t));
+    }).sort((a, b) => b.updated - a.updated);
   }
   if (v.t === 'trash') list = list.filter((n) => n.trashed);
+  else if (v.t === 'archived') list = list.filter((n) => !n.trashed && n.archived);
   else {
-    list = list.filter((n) => !n.trashed);
+    list = list.filter((n) => !n.trashed && !n.archived);
     if (v.t === 'pinned') list = list.filter((n) => n.pinned);
+    if (v.t === 'fav') list = list.filter((n) => n.fav);
     if (v.t === 'remind') list = list.filter((n) => n.remind);
+    if (v.t === 'prazos') list = list.filter((n) => n.due);
+    if (v.t === 'tasks') list = list.filter((n) => /class="todo"/.test(n.html || '') && !n.done);
     if (v.t === 'book') list = list.filter((n) => n.bookId === v.id);
     if (v.t === 'tag') list = list.filter((n) => (n.tags || []).includes(v.id));
   }
   if (v.t === 'remind') return list.sort((a, b) => a.remind - b.remind);
+  if (v.t === 'prazos') return list.sort((a, b) => String(a.due).localeCompare(String(b.due)));
+  if (S.sort === 'az') return list.sort((a, b) => (b.pinned - a.pinned) || (a.title || '').localeCompare(b.title || '', 'pt-BR'));
+  if (S.sort === 'old') return list.sort((a, b) => (b.pinned - a.pinned) || (a.updated - b.updated));
+  if (S.sort === 'manual') return list.sort((a, b) => (b.pinned - a.pinned) || ((a.order ?? a.updated) - (b.order ?? b.updated)));
   return list.sort((a, b) => (b.pinned - a.pinned) || (b.updated - a.updated));
 }
 
@@ -83,7 +104,11 @@ function viewTitle() {
   if (S.q) return 'Resultados da busca';
   const v = S.view;
   if (v.t === 'pinned') return 'Fixadas';
+  if (v.t === 'fav') return 'Favoritas';
   if (v.t === 'remind') return 'Lembretes';
+  if (v.t === 'prazos') return 'Prazos';
+  if (v.t === 'tasks') return 'Notas com tarefas';
+  if (v.t === 'archived') return 'Arquivadas';
   if (v.t === 'trash') return 'Lixeira';
   if (v.t === 'book') return (S.books.get(v.id) || {}).name || 'Caderno';
   if (v.t === 'tag') return '# ' + v.id;
@@ -91,28 +116,37 @@ function viewTitle() {
 }
 
 function renderNav() {
-  const notes = liveNotes().filter((n) => !n.trashed);
+  const notes = liveNotes().filter((n) => !n.trashed && !n.archived);
   const cnt = (f) => notes.filter(f).length;
+  const ct = (c) => (c ? `<span class="ct">${c}</span>` : '');
   const tags = new Map();
   notes.forEach((n) => (n.tags || []).forEach((t) => tags.set(t, (tags.get(t) || 0) + 1)));
   const on = (t, id) => (S.view.t === t && (id === undefined || S.view.id === id) ? ' on' : '');
-  let h = `<div class="ni${on('all')}" data-v="all"><span class="ico">📚</span><span class="nm">Todas as notas</span><span class="ct">${notes.length}</span></div>
-    <div class="ni${on('pinned')}" data-v="pinned"><span class="ico">📌</span><span class="nm">Fixadas</span><span class="ct">${cnt((n) => n.pinned)}</span></div>
-    <div class="ni${on('remind')}" data-v="remind"><span class="ico">🔔</span><span class="nm">Lembretes</span><span class="ct">${cnt((n) => n.remind)}</span></div>
-    <h4>Cadernos <button data-op="add" title="Novo caderno">＋</button></h4>`;
+  const item = (t, ico, nome, c, id) => `<div class="ni${on(t, id)}" data-v="${t}"${id ? ` data-id="${esc(id)}"` : ''}><span class="ico">${ico}</span><span class="nm">${nome}</span>${ct(c)}</div>`;
+  let h = '<h4 class="grp">Principais</h4>'
+    + item('all', '📚', 'Todas as notas', notes.length)
+    + item('fav', '⭐', 'Favoritas', cnt((n) => n.fav))
+    + item('pinned', '📌', 'Fixadas', cnt((n) => n.pinned))
+    + item('remind', '🔔', 'Lembretes', cnt((n) => n.remind))
+    + item('prazos', '⏰', 'Prazos', cnt((n) => n.due))
+    + item('tasks', '☑', 'Notas com tarefas', cnt((n) => /class="todo"/.test(n.html || '') && !n.done))
+    + `<h4 class="grp">Organizar</h4><h4>Cadernos <button data-op="add" title="Novo caderno">＋</button></h4>`;
   for (const b of liveBooks()) {
     h += `<div class="ni${on('book', b.id)}" data-v="book" data-id="${esc(b.id)}"><span class="dot" style="background:${esc(b.color)}"></span>
-      <span class="nm">${esc(b.name)}</span><span class="ct">${cnt((n) => n.bookId === b.id)}</span>
+      <span class="nm">${esc(b.name)}</span>${ct(cnt((n) => n.bookId === b.id))}
       <span class="ops"><button data-op="ren" title="Renomear">✏️</button>${b.id === 'default' ? '' : '<button data-op="del" title="Excluir caderno">🗑️</button>'}</span></div>`;
   }
   if (tags.size) {
     h += '<h4>Etiquetas</h4>';
     [...tags].sort().forEach(([t, c]) => {
-      h += `<div class="ni${on('tag', t)}" data-v="tag" data-id="${esc(t)}"><span class="dot sq" style="background:${tagColor(t)}"></span><span class="nm">${esc(t)}</span><span class="ct">${c}</span></div>`;
+      h += `<div class="ni${on('tag', t)}" data-v="tag" data-id="${esc(t)}"><span class="dot sq" style="background:${tagColor(t)}"></span><span class="nm">${esc(t)}</span>${ct(c)}</div>`;
     });
   }
   const tr = liveNotes().filter((n) => n.trashed).length;
-  h += `<h4>Mais</h4><div class="ni${on('trash')}" data-v="trash"><span class="ico">🗑️</span><span class="nm">Lixeira</span><span class="ct">${tr}</span></div>`;
+  const ar = liveNotes().filter((n) => !n.trashed && n.archived).length;
+  h += '<h4 class="grp">Guardadas</h4>'
+    + item('archived', '📦', 'Arquivadas', ar)
+    + item('trash', '🗑️', 'Lixeira', tr);
   nav.innerHTML = h;
 }
 
@@ -129,18 +163,21 @@ function renderList() {
   notesEl.innerHTML = list.map((n) => {
     const b = S.books.get(n.bookId);
     const snippet = (n.text || '').replace(/\s+/g, ' ').slice(0, 150);
-    const tags = (n.tags || []).slice(0, 3).map((t) => `<span class="chip" style="background:${tagColor(t)}">${esc(t)}</span>`).join('');
+    const tags = (n.tags || []).slice(0, 3).map((t) => `<span class="chip">#${esc(t)}</span>`).join('');
     const hasAtt = (n.atts || []).some((a) => a.kind === 'file') ? '<span title="Tem anexos">📎</span>' : '';
     const rem = n.remind ? `<span class="rem${n.remind <= now() ? ' late' : ''}">🔔 ${fmt(n.remind)}</span>` : '';
+    const pri = n.priority === 'alta' ? '🔴 ' : n.priority === 'media' ? '🟡 ' : n.priority === 'baixa' ? '🟢 ' : '';
+    const due = n.due ? `<span class="rem">⏰ ${esc(n.due.split('-').reverse().join('/'))}</span>` : '';
     return `<div class="nt${n.id === S.cur ? ' on' : ''}" data-id="${esc(n.id)}">
-      <span class="bar" style="background:${esc(b ? b.color : '#ccc')}"></span>
-      <h3>${n.pinned ? '📌 ' : ''}${esc(n.title || 'Sem título')}</h3>
+      <span class="bar" style="background:${esc(b ? b.color : 'var(--line)')}"></span>
+      <span class="grip" data-grip title="Arrastar para mudar de posição">⠿</span>
+      <h3>${n.pinned ? '📌 ' : ''}${n.fav ? '⭐ ' : ''}${pri}${esc(n.title || 'Sem título')}</h3>
       <p>${esc(snippet) || '<i>Nota vazia</i>'}</p>
-      <div class="meta"><span>${fmt(n.updated)}</span>${rem}${hasAtt}${tags}</div></div>`;
+      <div class="meta"><span>${fmt(n.updated)}</span>${due}${rem}${hasAtt}${tags}</div></div>`;
   }).join('');
 }
 
-function render() { renderNav(); renderList(); }
+function render() { if (!S.unlocked) return; renderNav(); renderList(); }
 
 /* ---------- editor ---------- */
 function fillBooks(cur) {
@@ -152,6 +189,11 @@ function showEmpty() {
   $('#empty').hidden = false; $('#pane').hidden = true;
 }
 
+function updateBadge(n) {
+  const b = $('#badge');
+  if (!b) return;
+  b.textContent = n.trashed ? '🔒 Na lixeira' : n.done || n.status === 'feito' ? '✓ Concluída' : n.archived ? '📦 Arquivada' : '✏️ Editando';
+}
 function updateFoot(n) {
   const words = (n.text || '').trim() ? (n.text.trim().split(/\s+/).length) : 0;
   $('#ed-foot').textContent = `Criada em ${fmt(n.created)} · Atualizada em ${fmt(n.updated)} · ${words} ${words === 1 ? 'palavra' : 'palavras'}`;
@@ -175,8 +217,13 @@ function openNote(id) {
   body.contentEditable = tr ? 'false' : 'true';
   title.readOnly = tr; tagsIn.readOnly = tr; sel.disabled = tr;
   $('#toolbar').classList.toggle('off', tr);
+  $('#sel-priority').value = n.priority || '';
+  $('#sel-status').value = n.status || (n.done ? 'feito' : 'fazer');
+  $('#inp-due').value = n.due || '';
+  updateBadge(n);
   renderAtts(n); resolveImages(n); updateFoot(n);
   Features.onOpen(n);
+  Extras.onOpen(n);
   app.dataset.pane = 'editor';
   renderList();
 }
@@ -199,6 +246,11 @@ function saveNow() {
   n.text = body.innerText.trim();
   n.tags = [...new Set(tagsIn.value.split(',').map((t) => t.trim()).filter(Boolean))];
   n.bookId = sel.value || n.bookId;
+  n.priority = $('#sel-priority').value || undefined;
+  n.status = $('#sel-status').value;
+  n.done = n.status === 'feito';
+  n.due = $('#inp-due').value || undefined;
+  updateBadge(n);
   n.updated = now();
   persist('notes', n);
   renderList(); renderNav(); updateFoot(n);
@@ -215,7 +267,7 @@ function newNote(init = {}) {
     id: uid(), title: init.title || '', html, text: (tmp.textContent || '').replace(/\u200b/g, '').replace(/\s+/g, ' ').trim(),
     bookId: S.view.t === 'book' ? S.view.id : 'default',
     tags: [...new Set([...(S.view.t === 'tag' ? [S.view.id] : []), ...(init.tags || [])])],
-    pinned: false, trashed: false, created: now(), updated: now(), atts: [],
+    pinned: false, trashed: false, fav: false, archived: false, done: false, status: 'fazer', order: now(), created: now(), updated: now(), atts: [],
   };
   S.notes.set(n.id, n);
   put('notes', n);
@@ -441,6 +493,21 @@ $('#btn-menu').onclick = () => app.classList.add('side-open');
 $('#scrim').onclick = () => app.classList.remove('side-open');
 $('#btn-back').onclick = () => { flush(); app.dataset.pane = 'list'; };
 
+$('#btn-details').onclick = () => { const d = $('#details'); d.hidden = !d.hidden; };
+['#sel-priority', '#sel-status', '#inp-due'].forEach((id) => { $(id).addEventListener('change', saveSoon); });
+$('#btn-fav').onclick = () => {
+  const n = S.notes.get(S.cur); if (!n) return;
+  flush(); n.fav = !n.fav; n.updated = now();
+  persist('notes', n); Extras.onOpen(n); renderList(); renderNav();
+};
+const selSort = $('#sel-sort');
+selSort.value = S.sort;
+selSort.onchange = () => {
+  S.sort = selSort.value;
+  try { localStorage.setItem('anotai.sort', S.sort); } catch (_) {}
+  if (Sync.user()) Sync.pushMeta('app', { theme: Extras.themeName(), sort: S.sort, updatedAt: now() }).catch(() => {});
+  renderList();
+};
 $('#btn-pin').onclick = () => {
   const n = S.notes.get(S.cur); if (!n) return;
   flush(); n.pinned = !n.pinned; n.updated = now();
@@ -491,7 +558,43 @@ $('#atts').addEventListener('click', async (e) => {
   }
 });
 
+let dragId = null;
+notesEl.addEventListener('pointerdown', (e) => {
+  const grip = e.target.closest('[data-grip]');
+  if (!grip) return;
+  const card = grip.closest('.nt');
+  dragId = card.dataset.id;
+  card.classList.add('dragging');
+  e.preventDefault();
+});
+document.addEventListener('pointermove', (e) => {
+  if (!dragId) return;
+  const el = document.elementFromPoint(e.clientX, e.clientY);
+  const over = el && el.closest && el.closest('.nt');
+  if (!over || over.dataset.id === dragId) return;
+  const list = visibleNotes();
+  const from = list.findIndex((n) => n.id === dragId);
+  const to = list.findIndex((n) => n.id === over.dataset.id);
+  if (from < 0 || to < 0) return;
+  const [moved] = list.splice(from, 1);
+  list.splice(to, 0, moved);
+  list.forEach((n, i) => { n.order = i * 1000; });
+  S.sort = 'manual'; selSort.value = 'manual';
+  try { localStorage.setItem('anotai.sort', 'manual'); } catch (_) {}
+  renderList();
+  const c = notesEl.querySelector(`[data-id="${CSS.escape(dragId)}"]`);
+  if (c) c.classList.add('dragging');
+});
+document.addEventListener('pointerup', () => {
+  if (!dragId) return;
+  visibleNotes().forEach((n) => persist('notes', n));
+  dragId = null;
+  renderList();
+  toast('Ordem manual salva ⠿', 1500);
+});
+
 notesEl.addEventListener('click', (e) => {
+  if (e.target.closest('[data-grip]')) return;
   if (e.target.closest('[data-act=new]')) { newNote(); return; }
   const it = e.target.closest('.nt');
   if (it) openNote(it.dataset.id);
@@ -558,15 +661,39 @@ function accountUi() {
   $('#conta-out').hidden = !!u || !Sync.enabled;
   $('#conta-in').hidden = !u;
   let info;
-  if (!Sync.enabled) info = 'A sincronização na nuvem ainda não foi configurada. Suas notas estão salvas só neste aparelho. Veja o README (passo 2) para ativar.';
-  else if (u) info = `Conectado como ${u.email}. Drive: ${Drive.ready() ? 'conectado ✅' : 'não conectado (entre com Google para anexos grandes)'}`;
-  else info = 'Entre para sincronizar suas notas entre o computador, o celular e a web.';
+  if (!Sync.enabled) info = 'A sincronização na nuvem ainda não foi configurada. Suas notas estão salvas só neste aparelho.';
+  else if (u) info = `Conectado como ${u.email}. Drive: ${Drive.ready() ? 'conectado ✅' : 'não conectado (conecte o Google para anexos grandes)'}`;
+  else info = 'Conecte o Google aqui dentro para sincronizar suas notas entre o computador, o celular e a web.';
   $('#conta-info').textContent = info;
   $('#btn-drive2').hidden = !u;
+  const photo = $('#acc-photo');
+  if (u && u.photoURL) { photo.src = u.photoURL; photo.hidden = false; } else photo.hidden = true;
+  $('#acc-name').textContent = u ? (u.displayName || 'Conta Google') : 'Anotaí';
+  $('#acc-email').textContent = u ? u.email : 'Google só dentro, para sincronizar';
 }
-$('#btn-conta').onclick = () => { accountUi(); $('#conta-msg').textContent = ''; $('#lock-msg').textContent = ''; Lock.renderSettings(); dlg.showModal(); };
+async function syncNow() {
+  if (!Sync.enabled) { toast('Sincronização não configurada neste aparelho.', 5000); return; }
+  if (!Sync.user()) { openAccount(); toast('Conecte o Google para sincronizar ☁', 4000); return; }
+  flush();
+  $('#status').textContent = 'Sincronizando…';
+  try {
+    for (const n of S.notes.values()) await Sync.push('notes', n);
+    for (const b of S.books.values()) await Sync.push('books', b);
+    await Lock.pushCloud();
+    await Sync.pushMeta('app', { theme: Extras.themeName(), sort: S.sort, updatedAt: now() });
+    $('#status').textContent = 'Sincronizado agora · ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    toast('Sincronizado agora ☁✅');
+  } catch (e) {
+    $('#status').textContent = '⚠️ Erro de sincronização — NÃO está tudo sincronizado';
+    toast('Não consegui sincronizar: ' + Sync.explain(e), 6000);
+  }
+}
+function openAccount() { accountUi(); $('#conta-msg').textContent = ''; $('#lock-msg').textContent = ''; Lock.renderSettings(); dlg.showModal(); }
+$('#btn-conta').onclick = openAccount;
+$('#btn-sync').onclick = syncNow;
+$('#btn-lock-foot').onclick = () => { flush(); Lock.lockNow(); };
 const msg = (t) => { $('#conta-msg').textContent = t; };
-$('#btn-google').onclick = async () => { try { msg(''); await Sync.signInGoogle(); accountUi(); toast('Conectado ✅'); dlg.close(); } catch (e) { msg(Sync.explain(e)); } };
+$('#btn-google').onclick = async () => { try { msg(''); await Sync.signInGoogle(); accountUi(); await Lock.pushCloud(); toast('Google conectado para sincronizar ✅'); dlg.close(); } catch (e) { msg(Sync.explain(e)); } };
 $('#btn-em-in').onclick = async () => { try { msg(''); await Sync.signInEmail($('#em').value.trim(), $('#pw').value); accountUi(); dlg.close(); toast('Conectado ✅'); } catch (e) { msg(Sync.explain(e)); } };
 $('#btn-em-new').onclick = async () => { try { msg(''); await Sync.signUpEmail($('#em').value.trim(), $('#pw').value); accountUi(); dlg.close(); toast('Conta criada ✅'); } catch (e) { msg(Sync.explain(e)); } };
 $('#btn-logout').onclick = async () => { await Sync.signOut(); accountUi(); toast('Você saiu. As notas continuam neste aparelho.'); };
@@ -629,22 +756,42 @@ function nativeChrome() {
 
 /* ---------- início ---------- */
 async function boot() {
-  await Lock.init();
   const [ns, bs] = await Promise.all([all('notes'), all('books')]);
   ns.forEach((n) => S.notes.set(n.id, n));
   bs.forEach((b) => S.books.set(b.id, b));
   ensureDefault();
-  render(); showEmpty();
-  if (matchMedia('(max-width:860px)').matches) app.dataset.pane = 'list';
+  let cloudSecurity = null;
+  Lock.setCloud({
+    push: (v) => Sync.pushMeta('security', v),
+    prove: () => Sync.proveIdentity(),
+    onAdopted: () => { if (S.unlocked) toast('PIN atualizado a partir de outro aparelho 🔐', 4000); },
+  });
   Sync.init({
     onRemote: (k, d) => mergeRemote(k, d),
     onStatus: (t) => { $('#status').textContent = t; },
     onUser: () => accountUi(),
+    onMeta: (name, data) => {
+      if (name === 'security') { cloudSecurity = data; if (data) Lock.adoptCloud(data); }
+      if (name === 'app' && data) {
+        if (data.theme) Extras.applyTheme(data.theme, false);
+        if (data.sort) { S.sort = data.sort; selSort.value = data.sort; if (S.unlocked) renderList(); }
+      }
+    },
   });
-  Features.init({
-    S, app, Drive, Sync, toast, persist, saveSoon, flush, openNote, newNote, render, liveNotes, fmt,
+  // espera curta pela conta/prova do PIN da nuvem; offline, vale o PIN deste aparelho
+  await Promise.race([Sync.ready(), new Promise((r) => setTimeout(r, 2500))]);
+  await Lock.init(cloudSecurity);
+  S.unlocked = true;
+  render(); showEmpty();
+  if (matchMedia('(max-width:860px)').matches) app.dataset.pane = 'list';
+  const ctx = {
+    S, app, Drive, Sync, Lock, toast, persist, saveSoon, flush, openNote, newNote, render, liveNotes, liveBooks, fmt,
     restoreRange, cleanHtml, handleImage, handleAttach, connectDrive, getBody: () => body,
-  });
+    syncNow, openAccount,
+    setView: (t) => { S.view = { t }; S.q = ''; search.value = ''; app.dataset.pane = 'list'; render(); },
+  };
+  Features.init(ctx);
+  Extras.init(ctx);
   nativeChrome();
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     navigator.serviceWorker.register('sw.js').catch(() => {});

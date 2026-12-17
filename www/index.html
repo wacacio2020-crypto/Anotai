@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="lock" class="lock" hidden></div>
+<div id="lock" class="lock"></div>
 <div id="pal" class="pal" hidden></div>
 <div id="upd" class="upd" hidden>Nova versão <b id="upd-v"></b> do Anotaí disponível. <a id="upd-a" target="_blank" rel="noopener">Baixar</a><button id="upd-x" title="Fechar">✕</button></div>
 
@@ -20,13 +20,34 @@
   <aside id="side" class="side">
     <div class="brand"><span class="logo">A</span><span>Anotaí</span></div>
     <button id="btn-new" class="btn-new">＋ Nova nota</button>
-    <button id="btn-tpl" class="btn-tpl">📋 Usar um modelo</button>
-    <input id="search" class="search" type="search" placeholder="Buscar notas…" autocomplete="off">
-    <nav id="nav" class="nav"></nav>
-    <div class="side-foot">
-      <span id="status" class="status">Modo local</span>
-      <button id="btn-conta" class="btn-conta" title="Conta e sincronização">👤 Conta</button>
+    <div class="row2">
+      <button id="btn-today" class="btn-tpl">📅 Hoje</button>
+      <button id="btn-tpl" class="btn-tpl">📋 Modelos</button>
     </div>
+    <input id="search" class="search" type="search" placeholder="Buscar… &quot;frase&quot;, -termo, #etiqueta" autocomplete="off">
+    <nav id="nav" class="nav"></nav>
+    <details id="more-tools" class="more-tools">
+      <summary>🧰 Mais ferramentas</summary>
+      <button type="button" data-tool="themes">🎨 Temas (50)</button>
+      <button type="button" data-tool="commands">⌘ Comandos (Ctrl+K)</button>
+      <button type="button" data-tool="kanban">🗂️ Kanban</button>
+      <button type="button" data-tool="stats">📊 Estatísticas</button>
+      <button type="button" data-tool="import">⬆️ Importar backup / .txt / .md</button>
+      <button type="button" data-tool="account">⚙️ Preferências e conta</button>
+    </details>
+    <div class="side-foot">
+      <div class="account-card">
+        <img id="acc-photo" class="acc-photo" alt="" hidden>
+        <div class="acc-tx"><b id="acc-name">Anotaí</b><small id="acc-email">Google só dentro, para sincronizar</small>
+        <small id="status" class="status">Modo local</small></div>
+      </div>
+      <div class="row2">
+        <button id="btn-sync" class="btn-conta" title="Sincronizar agora">☁ Sincronizar</button>
+        <button id="btn-lock-foot" class="btn-conta" title="Bloquear agora">🔒 Bloquear</button>
+      </div>
+      <button id="btn-conta" class="btn-conta wide" title="Conta e sincronização">👤 Conta</button>
+    </div>
+    <input id="file-import" type="file" accept=".json,.txt,.md" multiple hidden>
   </aside>
   <div id="scrim" class="scrim"></div>
 
@@ -34,6 +55,12 @@
     <header class="list-head">
       <button id="btn-menu" class="icon-btn menu-btn" title="Menu">☰</button>
       <div><h2 id="list-title">Todas as notas</h2><small id="list-count"></small></div>
+      <select id="sel-sort" title="Ordenar notas">
+        <option value="recent">Mais recentes</option>
+        <option value="az">A–Z</option>
+        <option value="old">Mais antigas</option>
+        <option value="manual">Manual (arrastar)</option>
+      </select>
       <button id="btn-new2" class="icon-btn new-btn" title="Nova nota">＋</button>
     </header>
     <div id="notes" class="notes"></div>
@@ -49,11 +76,8 @@
         <button id="btn-back" class="icon-btn back-btn" title="Voltar">←</button>
         <select id="sel-book" title="Caderno"></select>
         <input id="tags" class="tags" placeholder="etiquetas, separadas por vírgula">
-        <button id="btn-remind" class="icon-btn" title="Lembrete">🔔</button>
-        <button id="btn-hist" class="icon-btn" title="Versões anteriores">🕘</button>
-        <button id="btn-export-note" class="icon-btn" title="Exportar">⤓</button>
+        <button id="btn-fav" class="icon-btn" title="Favoritar">☆</button>
         <button id="btn-pin" class="icon-btn" title="Fixar">📌</button>
-        <button id="btn-trash" class="icon-btn" title="Mover para a lixeira">🗑️</button>
       </div>
       <div id="rec-bar" class="rec-bar" hidden>
         <span class="rec-dot"></span> Gravando <b id="rec-t">0:00</b>
@@ -69,38 +93,72 @@
         Esta nota tem imagens/anexos no Google Drive.
         <button id="btn-drive-connect">Conectar ao Drive</button>
       </div>
+      <div class="details-bar pad">
+        <span id="badge" class="badge">✏️ Editando</span>
+        <button type="button" id="btn-details" class="link-btn">Detalhes da nota ▾</button>
+      </div>
+      <div id="details" class="details pad" hidden>
+        <label>Prioridade <select id="sel-priority">
+          <option value="">Normal</option><option value="alta">🔴 Alta</option>
+          <option value="media">🟡 Média</option><option value="baixa">🟢 Baixa</option>
+        </select></label>
+        <label>Situação <select id="sel-status">
+          <option value="fazer">A fazer</option><option value="fazendo">Fazendo</option><option value="feito">Concluída</option>
+        </select></label>
+        <label>Vencimento <input id="inp-due" type="date"></label>
+      </div>
       <input id="title" class="title pad" placeholder="Título" autocomplete="off">
       <div class="toolbar pad" id="toolbar">
         <button data-cmd="bold" title="Negrito (Ctrl+B)"><b>N</b></button>
         <button data-cmd="italic" title="Itálico (Ctrl+I)"><i>I</i></button>
         <button data-cmd="underline" title="Sublinhado (Ctrl+U)"><u>S</u></button>
-        <button data-cmd="strikeThrough" title="Tachado"><s>T</s></button>
-        <button data-act="color" title="Cor do texto"><span class="ico-a">A</span></button>
-        <button data-act="hilite" title="Marca-texto">🖍️</button>
-        <span class="sep"></span>
         <button data-block="h1" title="Título 1">H1</button>
         <button data-block="h2" title="Título 2">H2</button>
-        <button data-block="p" title="Parágrafo">¶</button>
-        <span class="sep"></span>
         <button data-cmd="insertUnorderedList" title="Lista">• Lista</button>
         <button data-cmd="insertOrderedList" title="Lista numerada">1. Lista</button>
         <button data-act="todo" title="Lista de tarefas">☑ Tarefa</button>
-        <span class="sep"></span>
-        <button data-cmd="justifyLeft" title="Alinhar à esquerda"><svg viewBox="0 0 16 12" width="15" height="12"><path d="M0 1h16M0 5h10M0 9h14" stroke="currentColor" stroke-width="2"/></svg></button>
-        <button data-cmd="justifyCenter" title="Centralizar"><svg viewBox="0 0 16 12" width="15" height="12"><path d="M0 1h16M3 5h10M1 9h14" stroke="currentColor" stroke-width="2"/></svg></button>
-        <button data-cmd="justifyRight" title="Alinhar à direita"><svg viewBox="0 0 16 12" width="15" height="12"><path d="M0 1h16M6 5h10M2 9h14" stroke="currentColor" stroke-width="2"/></svg></button>
-        <span class="sep"></span>
-        <button data-block="blockquote" title="Citação">❝</button>
-        <button data-act="code" title="Bloco de código">&lt;/&gt;</button>
-        <button data-act="table" title="Tabela">▦</button>
-        <button data-act="link" title="Link">🔗</button>
-        <button data-act="hr" title="Linha divisória">―</button>
-        <span class="sep"></span>
-        <button data-act="image" title="Imagem">🖼️</button>
-        <button data-act="attach" title="Anexar arquivo">📎</button>
-        <button data-act="scan" title="Escanear com a câmera">📷</button>
-        <button data-act="mic" title="Gravar áudio">🎙️</button>
-        <button data-cmd="removeFormat" title="Limpar formatação">✕</button>
+        <button data-act="attach" title="Anexar arquivo">📎 Anexar</button>
+        <button type="button" data-menu="menu-insert" class="menu-btn2">Inserir ▾</button>
+        <button type="button" data-menu="menu-more" class="menu-btn2">Mais ▾</button>
+        <button type="button" data-menu="menu-note" class="menu-btn2">⋯ Nota</button>
+        <div id="menu-insert" class="menu" hidden>
+          <button data-act="image">🖼️ Imagem</button>
+          <button data-act="scan">📷 Escanear com a câmera</button>
+          <button data-act="mic">🎙️ Gravar áudio</button>
+          <button data-act="table">▦ Tabela</button>
+          <button data-act="code">&lt;/&gt; Bloco de código</button>
+          <button data-block="blockquote">❝ Citação</button>
+          <button data-act="link">🔗 Link</button>
+          <button data-act="hr">― Linha divisória</button>
+          <button data-xact="emoji">⭐ Emoji</button>
+          <button data-xact="datetime">🕒 Data e hora</button>
+        </div>
+        <div id="menu-more" class="menu" hidden>
+          <button data-cmd="strikeThrough">Tachado</button>
+          <button data-act="color">Cor do texto</button>
+          <button data-act="hilite">🖍️ Marca-texto</button>
+          <button data-block="p">¶ Parágrafo</button>
+          <button data-cmd="justifyLeft">Alinhar à esquerda</button>
+          <button data-cmd="justifyCenter">Centralizar</button>
+          <button data-cmd="justifyRight">Alinhar à direita</button>
+          <button data-cmd="removeFormat">Limpar formatação</button>
+          <button data-xact="find">🔎 Localizar e substituir</button>
+          <button data-xact="listen">🔊 Ouvir a nota</button>
+          <button data-xact="dictate">🎙️ Ditar por voz</button>
+          <button data-xact="focus">⛶ Modo Foco</button>
+        </div>
+        <div id="menu-note" class="menu" hidden>
+          <button data-xact="fav">⭐ Favoritar</button>
+          <button data-xact="done">✓ Concluir / reabrir</button>
+          <button data-xact="archive">📦 Arquivar / desarquivar</button>
+          <button data-xact="dup">📋 Duplicar nota</button>
+          <button data-xact="share">↗️ Compartilhar</button>
+          <button data-xact="links">🔗 Ligações [[Título]]</button>
+          <button id="btn-remind">🔔 Lembrete</button>
+          <button id="btn-hist">🕘 Versões anteriores</button>
+          <button id="btn-export-note">⤓ Exportar</button>
+          <button id="btn-trash">🗑️ Mover para a lixeira</button>
+        </div>
         <input id="file-img" type="file" accept="image/*" hidden>
         <input id="file-any" type="file" hidden>
       </div>
@@ -116,8 +174,8 @@
     <h3>Conta e sincronização</h3>
     <p id="conta-info" class="muted"></p>
     <div id="conta-out">
-      <button type="button" id="btn-google" class="g-btn">Entrar com Google (notas + anexos no Drive)</button>
-      <p class="muted center">ou com e-mail (sincroniza notas, sem anexos no Drive)</p>
+      <button type="button" id="btn-google" class="g-btn">Conectar Google para sincronizar</button>
+      <p class="muted center">O Google fica só aqui dentro, para sincronizar. A entrada é sempre com PIN e biometria.</p>
       <input id="em" type="email" placeholder="e-mail" autocomplete="email">
       <input id="pw" type="password" placeholder="senha (mín. 6)" autocomplete="current-password">
       <div class="row">
@@ -132,29 +190,21 @@
     <hr>
     <h4 class="sec">Segurança</h4>
     <p id="lock-info" class="muted"></p>
-    <div id="lock-off">
-      <input id="pin1" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Novo PIN (4 a 8 números)">
-      <input id="pin2" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Repita o PIN">
-      <button type="button" id="btn-lock-on">Ativar bloqueio por PIN</button>
-    </div>
-    <div id="lock-on" hidden>
-      <input id="pin-cur" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="PIN atual (para trocar ou desativar)">
-      <div class="row">
-        <button type="button" id="btn-lock-change">Trocar PIN</button>
-        <button type="button" id="btn-lock-off" class="danger">Desativar</button>
-      </div>
-      <button type="button" id="btn-bio" hidden></button>
-      <label class="lbl">Bloquear ao voltar para o app depois de
-        <select id="sel-auto">
-          <option value="0">sair dele</option>
-          <option value="1">1 minuto</option>
-          <option value="5">5 minutos</option>
-          <option value="15">15 minutos</option>
-          <option value="60">1 hora</option>
-        </select>
-      </label>
-      <button type="button" id="btn-lock-now">Bloquear agora</button>
-    </div>
+    <input id="pin-cur" type="password" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="PIN atual (para trocar)">
+    <input id="pin1" type="password" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="PIN novo (4 a 12 números)">
+    <input id="pin2" type="password" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="Repita o PIN novo">
+    <button type="button" id="btn-lock-change">Trocar PIN (vale em todos os aparelhos)</button>
+    <button type="button" id="btn-bio" hidden></button>
+    <label class="lbl">Bloquear ao voltar para o app depois de
+      <select id="sel-auto">
+        <option value="0">sair dele</option>
+        <option value="1">1 minuto</option>
+        <option value="5" selected>5 minutos</option>
+        <option value="15">15 minutos</option>
+        <option value="60">1 hora</option>
+      </select>
+    </label>
+    <button type="button" id="btn-lock-now">🔒 Bloquear agora</button>
     <p id="lock-msg" class="msg"></p>
     <hr>
     <button type="button" id="btn-export">Exportar tudo (backup .json)</button>
@@ -168,6 +218,9 @@
   <form method="dialog">
     <h3>Nova nota a partir de um modelo</h3>
     <div id="tpl-grid" class="tpl-grid"></div>
+    <h4 class="sec">Meus modelos</h4>
+    <div id="my-tpl-grid"></div>
+    <button type="button" id="btn-save-tpl">⭐ Salvar a nota aberta como modelo</button>
     <div class="row end"><button value="close">Cancelar</button></div>
   </form>
 </dialog>
@@ -216,6 +269,63 @@
       <button type="button" id="cam-use" hidden>Usar na nota</button>
       <button type="button" id="cam-redo" hidden>Refazer</button>
     </div>
+    <div class="row end"><button value="close">Fechar</button></div>
+  </form>
+</dialog>
+
+
+<dialog id="dlg-themes" class="dlg wide">
+  <form method="dialog">
+    <h3>🎨 Temas harmoniosos (50)</h3>
+    <p class="muted">Toque para aplicar na hora. O tema acompanha a sua conta ao sincronizar.</p>
+    <div id="theme-grid" class="theme-grid"></div>
+    <div class="row end"><button value="close">Fechar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-palette" class="dlg wide">
+  <form method="dialog">
+    <h3>⌘ Comandos</h3>
+    <input id="pal-input" type="search" placeholder="Digite uma ação ou o título de uma nota…" autocomplete="off">
+    <div id="pal-list" class="hist-list"></div>
+    <div class="row end"><button value="close">Fechar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-stats" class="dlg">
+  <form method="dialog">
+    <h3>📊 Estatísticas</h3>
+    <div id="stats-list"></div>
+    <div class="row end"><button value="close">Fechar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-kanban" class="dlg wide">
+  <form method="dialog">
+    <h3>🗂️ Kanban</h3>
+    <div id="kanban-cols" class="kanban"></div>
+    <div class="row end"><button value="close">Fechar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-links" class="dlg wide">
+  <form method="dialog">
+    <h3>🔗 Ligações</h3>
+    <div id="links-list"></div>
+    <div class="row end"><button value="close">Fechar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-find" class="dlg">
+  <form method="dialog">
+    <h3>🔎 Localizar e substituir</h3>
+    <input id="find-q" placeholder="Procurar por">
+    <input id="find-r" placeholder="Trocar por">
+    <div class="row">
+      <button type="button" id="find-one">Trocar uma</button>
+      <button type="button" id="find-all">Trocar todas</button>
+    </div>
+    <p id="find-msg" class="msg" style="color:var(--brand)"></p>
     <div class="row end"><button value="close">Fechar</button></div>
   </form>
 </dialog>

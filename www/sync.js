@@ -11,6 +11,8 @@ let fb = null;
 let user = null;
 let unsubs = [];
 let started = false;
+let readyResolve = null;
+const ALLOWED_EMAIL = 'wacacio2020@gmail.com';
 
 function saveToken(t) {
   try { sessionStorage.setItem(TOK_KEY, JSON.stringify({ t, exp: Date.now() + 55 * 60 * 1000 })); } catch (_) {}
@@ -30,6 +32,12 @@ export const Sync = {
   driveReady() { return !!this.driveToken(); },
   clearToken() { try { sessionStorage.removeItem(TOK_KEY); } catch (_) {} },
 
+  ready() {
+    if (!this.enabled) return Promise.resolve(null);
+    if (!this._ready) this._ready = new Promise((r) => { readyResolve = r; });
+    return this._ready;
+  },
+
   async init(cb) {
     if (!this.enabled) { cb.onStatus('Modo local'); return; }
     if (started) return;
@@ -48,19 +56,36 @@ export const Sync = {
       return;
     }
     started = true;
-    fb.authM.onAuthStateChanged(fb.auth, (u) => {
+    fb.authM.onAuthStateChanged(fb.auth, async (u) => {
+      if (u && u.email && u.email.toLowerCase() !== ALLOWED_EMAIL) {
+        // só a conta do dono sincroniza; outra conta desconecta sem tocar nos dados
+        cb.onStatus('Conta diferente da do dono: desconectado, nada foi sincronizado.');
+        try { await fb.authM.signOut(fb.auth); } catch (_) {}
+        return;
+      }
       user = u;
       unsubs.forEach((f) => f());
       unsubs = [];
       cb.onUser(u);
-      if (!u) { cb.onStatus('Modo local (entre para sincronizar)'); return; }
+      if (!u) {
+        cb.onStatus('Modo local (conecte o Google dentro do app para sincronizar)');
+        if (readyResolve) { readyResolve(null); readyResolve = null; }
+        return;
+      }
       cb.onStatus('Sincronizando…');
+      for (const name of ['security', 'app']) {
+        const ref = fb.fsM.doc(fb.db, 'users', u.uid, 'meta', name);
+        unsubs.push(fb.fsM.onSnapshot(ref, (snap) => {
+          if (cb.onMeta) cb.onMeta(name, snap.exists() ? snap.data() : null);
+          if (name === 'security' && readyResolve) { readyResolve(u); readyResolve = null; }
+        }, () => { if (name === 'security' && readyResolve) { readyResolve(u); readyResolve = null; } }));
+      }
       for (const kind of ['notes', 'books']) {
         const col = fb.fsM.collection(fb.db, 'users', u.uid, kind);
         unsubs.push(fb.fsM.onSnapshot(col, (snap) => {
           const docs = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
           cb.onRemote(kind, docs);
-          cb.onStatus(snap.metadata.fromCache ? 'Offline (será sincronizado depois)' : 'Sincronizado · ' + (u.email || ''));
+          cb.onStatus(snap.metadata.fromCache ? 'Offline (será sincronizado depois)' : 'Sincronizado agora · ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
         }, (err) => cb.onStatus('Erro de sincronização: ' + (err.code || err.message))));
       }
     });
@@ -75,12 +100,28 @@ export const Sync = {
     await fb.fsM.setDoc(fb.fsM.doc(fb.db, 'users', user.uid, kind, obj.id), data);
   },
 
+  async pushMeta(name, obj) {
+    if (!fb || !user) return false;
+    await fb.fsM.setDoc(fb.fsM.doc(fb.db, 'users', user.uid, 'meta', name), JSON.parse(JSON.stringify(obj)));
+    return true;
+  },
+
+  // "Esqueci o PIN": prova a identidade entrando de novo na conta Google do dono
+  async proveIdentity() {
+    const u = await this.signInGoogle({ promptLogin: true });
+    if (!u || !u.email || u.email.toLowerCase() !== ALLOWED_EMAIL) {
+      try { await this.signOut(); } catch (_) {}
+      throw new Error('Essa conta não é a do dono do Anotaí. Use o PIN.');
+    }
+    return u;
+  },
+
   async signInGoogle(opts = {}) {
     if (!fb) throw new Error('Sincronização não configurada (veja o README).');
     const { GoogleAuthProvider, signInWithPopup } = fb.authM;
     const p = new GoogleAuthProvider();
     p.addScope('https://www.googleapis.com/auth/drive.file'); // só arquivos criados pelo próprio app
-    p.setCustomParameters(opts.hint && user && user.email ? { login_hint: user.email } : { prompt: 'select_account' });
+    p.setCustomParameters(opts.promptLogin ? { prompt: 'login' } : opts.hint && user && user.email ? { login_hint: user.email } : { prompt: 'select_account' });
     const res = await signInWithPopup(fb.auth, p);
     const cred = GoogleAuthProvider.credentialFromResult(res);
     if (cred && cred.accessToken) saveToken(cred.accessToken);
@@ -118,7 +159,7 @@ export const Sync = {
       'auth/operation-not-allowed': 'Este tipo de login não está ativado no Firebase (Authentication › Método de login).',
     };
     if (map[c]) return map[c];
-    if (e && e.message === 'DRIVE_AUTH') return 'Conecte o Google Drive de novo (Conta › Entrar com Google).';
+    if (e && e.message === 'DRIVE_AUTH') return 'Conecte o Google Drive de novo (Conta › Conectar Google para sincronizar).';
     return (e && e.message) || String(e);
   },
 };
