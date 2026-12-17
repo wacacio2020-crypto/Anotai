@@ -202,8 +202,9 @@ function updateFoot(n) {
 
 function openNote(id) {
   flush();
-  const prev = S.notes.get(S.cur);
-  if (prev && prev.id !== id && isEmpty(prev) && !prev.deleted) tombstone(prev);
+  // Nota vazia recém-criada NÃO é apagada ao sair dela: clicar em
+  // "Nova nota" várias vezes seguidas cria várias notas, mesmo sem
+  // mexer na anterior. Quem quiser apagar usa a lixeira.
   const n = S.notes.get(id);
   if (!n || n.deleted) { showEmpty(); return; }
   S.cur = id;
