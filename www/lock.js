@@ -20,6 +20,7 @@ let waiting = null;      // função que libera o boot
 let typed = '';
 let hiddenAt = 0;
 let bound = false;
+let listeners = []; // avisados ao bloquear (true) e desbloquear (false)
 let cloud = null;        // { push(verifier), prove(), onAdopted() }
 let mode = 'pad';        // 'pad' | 'setup' | 'reset' | 'bio-offer'
 
@@ -82,70 +83,115 @@ async function bioCheck(id) {
 function say(msg, bad) {
   const m = $('#lk-msg');
   if (!m) return;
-  m.textContent = msg;
+  m.textContent = msg || '';
+  m.hidden = !msg;
   m.classList.toggle('bad', !!bad);
 }
-function dots() {
+function lockCard(sub, inner) {
+  return `<div class="lk" role="dialog" aria-modal="true" aria-labelledby="lk-title">
+    <div class="lk-logo" aria-hidden="true">A</div>
+    <h1 id="lk-title">Anotaí</h1>
+    <p class="lk-sub">${sub}</p>
+    ${inner}
+  </div>`;
+}
+const lockNote = '<p class="lk-note">O PIN é o mesmo em todos os aparelhos. A digital/rosto é só deste aparelho. O Google serve só para sincronizar na nuvem, depois de desbloquear — ninguém entra só clicando nele.</p>';
+let waitTimer = null;
+function applyWait() {
   const c = load();
-  const n = c ? c.len : 4;
-  const d = $('#lk-dots');
-  if (d) d.innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i < typed.length ? 'on' : ''}"></i>`).join('');
+  const wait = c ? Math.max(0, Math.ceil(((c.until || 0) - Date.now()) / 1000)) : 0;
+  const input = $('#lk-pin');
+  const btn = $('#lk-unlock');
+  const bioBtn = $('#lk-bio');
+  if (input) input.disabled = wait > 0;
+  if (btn) btn.disabled = wait > 0;
+  if (bioBtn) bioBtn.disabled = wait > 0;
+  if (wait > 0) {
+    say(`PIN incorreto várias vezes. Aguarde ${wait} segundo${wait === 1 ? '' : 's'} para tentar de novo. Suas notas estão guardadas.`, true);
+  }
+  return wait;
+}
+function watchWait() {
+  clearInterval(waitTimer);
+  if (applyWait() <= 0) return;
+  waitTimer = setInterval(() => {
+    if (mode !== 'pad' || !locked) { clearInterval(waitTimer); return; }
+    if (applyWait() <= 0) {
+      clearInterval(waitTimer);
+      say('');
+      const input = $('#lk-pin');
+      if (input) input.focus();
+    }
+  }, 500);
 }
 function buildPad() {
   mode = 'pad';
   const c = load();
-  const keys = [1, 2, 3, 4, 5, 6, 7, 8, 9, c && c.bio ? 'bio' : '', 0, 'del'];
-  $('#lock').innerHTML = `<div class="lk">
-    <div class="lk-logo">A</div>
-    <h2>Anotaí bloqueado</h2>
-    <p id="lk-msg" class="lk-msg" aria-live="polite">Digite o seu PIN</p>
-    <div id="lk-dots" class="lk-dots" aria-hidden="true"></div>
-    <div class="lk-pad">${keys.map((k) => (k === '' ? '<span></span>'
-      : `<button type="button" data-k="${k}" aria-label="${k === 'del' ? 'Apagar' : k === 'bio' ? 'Usar biometria' : k}">${k === 'del' ? '⌫' : k === 'bio' ? '👆' : k}</button>`)).join('')}</div>
-    <button type="button" id="lk-forgot" class="lk-forgot">Esqueci o PIN</button>
-  </div>`;
-  dots();
+  $('#lock').innerHTML = lockCard(
+    'Digite o PIN (o mesmo em todos os aparelhos) ou use a digital/rosto deste aparelho.',
+    `<input id="lk-pin" class="lk-input" type="password" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="PIN" aria-label="PIN">
+     <p id="lk-msg" class="lk-msg" role="alert" aria-live="polite" hidden></p>
+     <button type="button" id="lk-unlock" class="lk-create">Desbloquear</button>
+     ${c && c.bio ? '<button type="button" id="lk-bio" class="lk-ghost">👆 Desbloquear com digital / rosto</button>' : ''}
+     <button type="button" id="lk-forgot" class="lk-forgot">Esqueci o PIN</button>
+     ${lockNote}`,
+  );
+  $('#lk-unlock').onclick = submit;
+  const bioBtn = $('#lk-bio');
+  if (bioBtn) bioBtn.onclick = bio;
   $('#lk-forgot').onclick = forgot;
+  $('#lk-pin').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); submit(); }
+  });
+  watchWait();
+  setTimeout(() => { const i = $('#lk-pin'); if (i && !i.disabled) i.focus(); }, 50);
 }
 function buildSetup(reset) {
   mode = reset ? 'reset' : 'setup';
-  $('#lock').innerHTML = `<div class="lk">
-    <div class="lk-logo">A</div>
-    <h2>${reset ? 'Crie um PIN novo' : 'Crie o seu PIN'}</h2>
-    <p id="lk-msg" class="lk-msg" aria-live="polite">${reset
-      ? 'Identidade confirmada. O PIN novo vale neste aparelho e nos outros, ao sincronizar.'
-      : 'O Anotaí abre sempre bloqueado. Este PIN vale em todos os seus aparelhos.'}</p>
-    <input id="lk-pin1" class="lk-input" type="password" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="PIN (4 a 12 números)">
-    <input id="lk-pin2" class="lk-input" type="password" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="Repita o PIN">
-    <button type="button" id="lk-create" class="lk-create">${reset ? 'Salvar PIN novo' : 'Criar PIN e entrar'}</button>
-  </div>`;
-  $('#lk-create').onclick = async () => {
+  clearInterval(waitTimer);
+  $('#lock').innerHTML = lockCard(
+    reset
+      ? 'Identidade confirmada. Crie um PIN novo: ele passa a valer em todos os aparelhos.'
+      : 'Primeira vez neste aparelho: crie um PIN. Use o mesmo dos outros aparelhos — ao conectar a nuvem, ele fica igual em todos.',
+    `<input id="lk-pin1" class="lk-input" type="password" inputmode="numeric" maxlength="12" autocomplete="new-password" placeholder="Novo PIN (4 a 12 dígitos)" aria-label="Novo PIN">
+     <input id="lk-pin2" class="lk-input" type="password" inputmode="numeric" maxlength="12" autocomplete="new-password" placeholder="Repita o PIN" aria-label="Repita o PIN">
+     <p id="lk-msg" class="lk-msg" role="alert" aria-live="polite" hidden></p>
+     <button type="button" id="lk-create" class="lk-create">${reset ? 'Salvar PIN novo' : 'Criar PIN e continuar'}</button>
+     ${lockNote}`,
+  );
+  const create = async () => {
     try {
       await Lock.enable($('#lk-pin1').value.trim(), $('#lk-pin2').value.trim());
       if (await bioAvailable()) buildBioOffer();
       else release();
     } catch (e) { say(e.message || String(e), true); }
   };
+  $('#lk-create').onclick = create;
+  ['#lk-pin1', '#lk-pin2'].forEach((id) => $(id).addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); create(); }
+  }));
   setTimeout(() => { const i = $('#lk-pin1'); if (i) i.focus(); }, 50);
 }
 function buildBioOffer() {
   mode = 'bio-offer';
-  $('#lock').innerHTML = `<div class="lk">
-    <div class="lk-logo">A</div>
-    <h2>PIN criado ✅</h2>
-    <p id="lk-msg" class="lk-msg" aria-live="polite">Quer desbloquear também com a digital ou o rosto deste aparelho?</p>
-    <button type="button" id="lk-bio-yes" class="lk-create">👆 Ativar biometria</button>
-    <button type="button" id="lk-bio-no" class="lk-forgot">Agora não</button>
-  </div>`;
+  clearInterval(waitTimer);
+  $('#lock').innerHTML = lockCard(
+    'PIN criado. Quer abrir também com a digital ou o rosto deste aparelho? A digital é só deste aparelho e não vai para os outros.',
+    `<p id="lk-msg" class="lk-msg" role="alert" aria-live="polite" hidden></p>
+     <button type="button" id="lk-bio-yes" class="lk-create">👆 Ativar digital / rosto neste aparelho</button>
+     <button type="button" id="lk-bio-no" class="lk-ghost">Agora não, só o PIN</button>
+     ${lockNote}`,
+  );
   $('#lk-bio-yes').onclick = async () => {
     try { await Lock.enableBio(); } catch (_) { /* segue só com PIN */ }
     release();
   };
   $('#lk-bio-no').onclick = release;
+  setTimeout(() => { const b = $('#lk-bio-yes'); if (b) b.focus(); }, 50);
 }
 async function forgot() {
   if (!cloud || !cloud.prove) { say('Para recuperar o PIN é preciso internet e a sua conta Google. Tente de novo conectado.', true); return; }
-  say('Prove que é você entrando na sua conta Google…');
+  say('Abrindo o Google para você confirmar que é você (ele vai pedir a senha da sua conta)…');
   try {
     await cloud.prove();
     buildSetup(true);
@@ -157,18 +203,20 @@ async function forgot() {
 function show(tryBio = true) {
   const c = load();
   locked = true;
+  listeners.forEach((f) => { try { f(true); } catch (_) {} });
   typed = '';
   document.body.classList.add('locked');
   $('#lock').hidden = false;
   if (!c) { buildSetup(false); return; }
   buildPad();
   const wait = (c.until || 0) - Date.now();
-  if (wait > 0) say(`Muitas tentativas. Aguarde ${Math.ceil(wait / 1000)} s.`, true);
   if (tryBio && c.bio && wait <= 0) setTimeout(bio, 250);
 }
 
 function release() {
+  clearInterval(waitTimer);
   locked = false;
+  listeners.forEach((f) => { try { f(false); } catch (_) {} });
   typed = '';
   $('#lock').hidden = true;
   $('#lock').innerHTML = '';
@@ -181,50 +229,37 @@ function release() {
 
 async function bio() {
   const c = load();
-  if (!c || !c.bio || !locked || mode !== 'pad') return;
+  if (!c || !c.bio || !locked || mode !== 'pad' || (c.until || 0) > Date.now()) return;
   try { await bioCheck(c.bio); release(); }
   catch (_) { say('Biometria não reconhecida. Use o PIN.', true); }
 }
 
 async function submit() {
   const c = load();
-  const wait = (c.until || 0) - Date.now();
-  if (wait > 0) { typed = ''; dots(); say(`Aguarde ${Math.ceil(wait / 1000)} s para tentar de novo.`, true); return; }
+  if (!c || !locked || mode !== 'pad') return;
+  if ((c.until || 0) > Date.now()) { watchWait(); return; }
+  const input = $('#lk-pin');
+  typed = input ? input.value.trim() : '';
   const ok = await checkPin(typed);
   if (ok) { release(); return; }
   const fails = (c.fails || 0) + 1;
   let until = 0;
   if (fails >= 3) until = Date.now() + Math.min(900, 30 * 2 ** (fails - 3)) * 1000;
   save({ ...c, fails, until });
-  typed = ''; dots();
-  const pad = $('.lk-dots');
-  if (pad) { pad.classList.remove('shake'); void pad.offsetWidth; pad.classList.add('shake'); }
-  say(until ? 'PIN incorreto. Aguarde um pouco para tentar de novo.' : `PIN incorreto. Restam ${3 - fails} tentativas antes de esperar.`, true);
-}
-
-function press(k) {
-  if (!locked || mode !== 'pad') return;
-  const c = load();
-  if (!c) return;
-  if (k === 'bio') { bio(); return; }
-  if (k === 'del') { typed = typed.slice(0, -1); dots(); return; }
-  if (typed.length >= c.len) return;
-  typed += k; dots();
-  if (typed.length === c.len) submit();
+  typed = '';
+  if (input) input.value = '';
+  const card = $('.lk');
+  if (card) { card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake'); }
+  if (until) watchWait();
+  else {
+    say(`PIN incorreto. Tente de novo.${fails === 2 ? ' Na próxima tentativa errada, haverá uma espera.' : ''}`, true);
+    if (input) input.focus();
+  }
 }
 
 function bindOnce() {
   if (bound) return;
   bound = true;
-  $('#lock').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-k]');
-    if (b) press(b.dataset.k);
-  });
-  document.addEventListener('keydown', (e) => {
-    if (!locked || mode !== 'pad') return;
-    if (/^\d$/.test(e.key)) { e.preventDefault(); press(e.key); }
-    else if (e.key === 'Backspace') { e.preventDefault(); press('del'); }
-  }, true);
   document.addEventListener('visibilitychange', () => {
     const c = load();
     if (!c) return;
@@ -238,6 +273,7 @@ function bindOnce() {
 export const Lock = {
   enabled: () => !!load(),
   isLocked: () => locked,
+  onChange(fn) { listeners.push(fn); },
   bioAvailable,
   setCloud(hooks) { cloud = hooks; },
 

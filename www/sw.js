@@ -1,8 +1,8 @@
 // Service worker do Anotaí: deixa o app abrir offline.
-const VER = 'anotai-v3';
+const VER = 'anotai-v5';
 const SHELL = [
   './', 'index.html', 'style.css', 'app.js', 'db.js', 'sync.js', 'drive.js', 'lock.js',
-  'features.js', 'extras.js', 'export.js', 'templates.js', 'version.js',
+  'features.js', 'extras.js', 'ponte.js', 'export.js', 'templates.js', 'version.js',
   'firebase-config.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];

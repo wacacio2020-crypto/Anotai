@@ -4,6 +4,7 @@ import { Drive } from './drive.js';
 import { Lock } from './lock.js';
 import { Features } from './features.js';
 import { Extras } from './extras.js';
+import { Ponte } from './ponte.js';
 
 const $ = (s) => document.querySelector(s);
 const COLORS = ['#00a82d', '#ff6b35', '#1e88e5', '#e91e63', '#8e24aa', '#f9a825', '#00acc1', '#f4511e'];
@@ -787,11 +788,13 @@ async function boot() {
   const ctx = {
     S, app, Drive, Sync, Lock, toast, persist, saveSoon, flush, openNote, newNote, render, liveNotes, liveBooks, fmt,
     restoreRange, cleanHtml, handleImage, handleAttach, connectDrive, getBody: () => body,
-    syncNow, openAccount,
+    syncNow, openAccount, sanitize, esc, uid, showEmpty, fillBooks,
+    openPonte: () => Ponte.openPanel(),
     setView: (t) => { S.view = { t }; S.q = ''; search.value = ''; app.dataset.pane = 'list'; render(); },
   };
   Features.init(ctx);
   Extras.init(ctx);
+  Ponte.init(ctx);
   nativeChrome();
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     navigator.serviceWorker.register('sw.js').catch(() => {});

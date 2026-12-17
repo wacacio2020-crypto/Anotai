@@ -392,6 +392,7 @@ export const Extras = {
       commands: comandos, stats: estatisticas, kanban,
       import: () => $('#file-import').click(),
       account: () => X.openAccount(),
+      ponte: () => X.openPonte(),
       sync: () => X.syncNow(),
       lock: () => X.Lock.lockNow(),
     };
