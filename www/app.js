@@ -755,8 +755,49 @@ function nativeChrome() {
   }
 }
 
+/* ---------- atualização do aplicativo (web/PWA) ---------- */
+// Na web, quem avisa de versão nova é o service worker: quando um novo
+// termina de instalar (ou assume o controle), aparece a barrinha
+// "Nova versão disponível — Atualizar agora", igual aos outros cadernos.
+// No APK quem avisa é o features.js (release nova no GitHub).
+function showWebUpdate() {
+  const cap = window.Capacitor;
+  if (cap && cap.isNativePlatform && cap.isNativePlatform()) return;
+  const bar = $('#upd'), link = $('#upd-a');
+  if (!bar || !link || !bar.hidden) return;
+  $('#upd-v').textContent = '';
+  link.textContent = 'Atualizar agora';
+  link.removeAttribute('target');
+  link.href = '#';
+  link.onclick = (e) => { e.preventDefault(); location.reload(); };
+  $('#upd-x').onclick = () => { bar.hidden = true; };
+  bar.hidden = false;
+}
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController) showWebUpdate();
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+    const check = () => reg.update().catch(() => {});
+    check();
+    setInterval(check, 5 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+    addEventListener('online', check);
+    reg.addEventListener('updatefound', () => {
+      const sw = reg.installing;
+      if (!sw) return;
+      sw.addEventListener('statechange', () => {
+        if (sw.state === 'installed' && navigator.serviceWorker.controller) showWebUpdate();
+      });
+    });
+  }).catch(() => {});
+}
+
 /* ---------- início ---------- */
 async function boot() {
+  registerServiceWorker();
   const [ns, bs] = await Promise.all([all('notes'), all('books')]);
   ns.forEach((n) => S.notes.set(n.id, n));
   bs.forEach((b) => S.books.set(b.id, b));
@@ -796,8 +837,5 @@ async function boot() {
   Extras.init(ctx);
   Ponte.init(ctx);
   nativeChrome();
-  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
-  }
 }
 boot().catch((e) => { console.error(e); toast('Erro ao iniciar: ' + e.message, 8000); });
