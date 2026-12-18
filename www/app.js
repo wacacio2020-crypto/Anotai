@@ -263,7 +263,7 @@ function renderList() {
     const due = n.due ? `<span class="rem">⏰ ${esc(n.due.split('-').reverse().join('/'))}</span>` : '';
     return `<div class="nt${n.id === S.cur ? ' on' : ''}${n.protected ? ' protected' : ''}" data-id="${esc(n.id)}" role="button" tabindex="0" aria-label="Nota ${esc(n.title || 'Sem título')}">
       <span class="bar" style="background:${esc(b ? b.color : 'var(--line)')}"></span>
-      <span class="grip" data-grip title="Arrastar para mudar de posição">⠿</span>
+      <span class="nt-actions"><span class="grip" data-grip title="Arrastar para mudar de posição">⠿</span>${n.trashed ? '' : `<button type="button" class="nt-act${n.pinned ? ' on' : ''}" data-card-pin title="${n.pinned ? 'Desfixar' : 'Fixar no topo'}" aria-label="${n.pinned ? 'Desfixar' : 'Fixar'} a nota ${esc(n.title || 'Sem título')}" aria-pressed="${!!n.pinned}">📌</button><button type="button" class="nt-act${n.fav ? ' on' : ''}" data-card-fav title="${n.fav ? 'Desfavoritar' : 'Favoritar'}" aria-label="${n.fav ? 'Desfavoritar' : 'Favoritar'} a nota ${esc(n.title || 'Sem título')}" aria-pressed="${!!n.fav}">${n.fav ? '⭐' : '☆'}</button>`}</span>
       <h3>${n.protected ? '🔐 ' : ''}${n.pinned ? '📌 ' : ''}${n.fav ? '⭐ ' : ''}${pri}${esc(n.title || 'Sem título')}</h3>
       <p>${esc(snippet) || '<i>Nota vazia</i>'}</p>
       <div class="meta"><span>${fmt(n.updated)}</span>${due}${rem}${hasAtt}${tags}</div></div>`;
@@ -283,6 +283,23 @@ function showEmpty() {
   $('#empty').hidden = false; $('#pane').hidden = true;
 }
 
+// Fixar/Favoritar com nome visível no topo do editor e no menu ⋯ Nota
+function refreshPinFav(n) {
+  const fav = $('#btn-fav'), pin = $('#btn-pin');
+  if (fav) { fav.classList.toggle('on', !!n.fav); fav.textContent = n.fav ? '⭐ Favoritada' : '☆ Favoritar'; fav.setAttribute('aria-pressed', String(!!n.fav)); }
+  if (pin) { pin.classList.toggle('on', !!n.pinned); pin.textContent = n.pinned ? '📌 Fixada' : '📌 Fixar'; pin.setAttribute('aria-pressed', String(!!n.pinned)); }
+  const mf = $('#menu-fav'); if (mf) mf.textContent = n.fav ? '⭐ Desfavoritar' : '⭐ Favoritar';
+  const mp = $('#menu-pin'); if (mp) mp.textContent = n.pinned ? '📌 Desfixar' : '📌 Fixar no topo';
+}
+function togglePinFav(n, campo) {
+  if (S.cur === n.id) flush();
+  n[campo] = !n[campo]; n.updated = now();
+  persist('notes', n); renderList(); renderNav();
+  if (S.cur === n.id) refreshPinFav(n);
+  toast(campo === 'pinned'
+    ? (n.pinned ? 'Nota fixada no topo 📌' : 'Nota desfixada')
+    : (n.fav ? 'Nota favoritada ⭐' : 'Nota desfavoritada'), 1800);
+}
 function updateBadge(n) {
   const b = $('#badge');
   if (!b) return;
@@ -313,7 +330,7 @@ async function openNote(id) {
   body.innerHTML = sanitize(n.html || '');
   fillBooks(n.bookId);
   tagsIn.value = (n.tags || []).join(', ');
-  $('#btn-pin').classList.toggle('on', !!n.pinned);
+  refreshPinFav(n);
   const tr = !!n.trashed;
   $('#trash-bar').hidden = !tr;
   body.contentEditable = tr ? 'false' : 'true';
@@ -760,11 +777,7 @@ $('#btn-back').onclick = () => { flush(); app.dataset.pane = 'list'; };
 
 $('#btn-details').onclick = () => { const d = $('#details'); d.hidden = !d.hidden; };
 ['#sel-priority', '#sel-status', '#inp-due'].forEach((id) => { $(id).addEventListener('change', saveSoon); });
-$('#btn-fav').onclick = () => {
-  const n = S.notes.get(S.cur); if (!n) return;
-  flush(); n.fav = !n.fav; n.updated = now();
-  persist('notes', n); Extras.onOpen(n); renderList(); renderNav();
-};
+$('#btn-fav').onclick = () => { const n = S.notes.get(S.cur); if (n) togglePinFav(n, 'fav'); };
 const selSort = $('#sel-sort');
 selSort.value = S.sort;
 selSort.onchange = () => {
@@ -773,11 +786,7 @@ selSort.onchange = () => {
   if (Sync.user()) Sync.pushMeta('app', { theme: Extras.themeName(), sort: S.sort, fontSize: S.fontSize, updatedAt: now() }).catch(() => {});
   renderList();
 };
-$('#btn-pin').onclick = () => {
-  const n = S.notes.get(S.cur); if (!n) return;
-  flush(); n.pinned = !n.pinned; n.updated = now();
-  $('#btn-pin').classList.toggle('on', n.pinned); persist('notes', n); renderList(); renderNav();
-};
+$('#btn-pin').onclick = () => { const n = S.notes.get(S.cur); if (n) togglePinFav(n, 'pinned'); };
 $('#btn-trash').onclick = () => {
   const n = S.notes.get(S.cur); if (!n) return;
   flush(); n.trashed = true; n.updated = now(); persist('notes', n);
@@ -877,6 +886,7 @@ $('#list-actions').addEventListener('click', async (e) => {
   }
 });
 notesEl.addEventListener('keydown', (e) => {
+  if (e.target.closest('button')) return;
   const it = e.target.closest('.nt');
   if (it && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openNote(it.dataset.id); }
 });
@@ -888,6 +898,13 @@ notesEl.addEventListener('click', (e) => {
   if (e.target.closest('[data-list-act="more"]')) { S.listLimit += 200; renderList(); return; }
   if (e.target.closest('[data-grip]')) return;
   if (e.target.closest('[data-act=new]')) { newNote(); return; }
+  const cardPin = e.target.closest('[data-card-pin]'), cardFav = e.target.closest('[data-card-fav]');
+  if (cardPin || cardFav) {
+    const card = e.target.closest('.nt');
+    const n = card && S.notes.get(card.dataset.id);
+    if (n) togglePinFav(n, cardPin ? 'pinned' : 'fav');
+    return;
+  }
   const it = e.target.closest('.nt');
   if (it) openNote(it.dataset.id);
 });

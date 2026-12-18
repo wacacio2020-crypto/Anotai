@@ -79,8 +79,8 @@
         <button id="btn-back" class="icon-btn back-btn" title="Voltar" aria-label="Voltar para a lista">←</button>
         <select id="sel-book" title="Caderno" aria-label="Caderno da nota"></select>
         <input id="tags" class="tags" placeholder="etiquetas, separadas por vírgula" aria-label="Etiquetas da nota">
-        <button id="btn-fav" class="icon-btn" title="Favoritar" aria-label="Favoritar nota">☆</button>
-        <button id="btn-pin" class="icon-btn" title="Fixar" aria-label="Fixar nota">📌</button>
+        <button id="btn-fav" class="icon-btn act-btn" title="Favoritar" aria-label="Favoritar nota" aria-pressed="false">☆ Favoritar</button>
+        <button id="btn-pin" class="icon-btn act-btn" title="Fixar no topo da lista" aria-label="Fixar nota no topo da lista" aria-pressed="false">📌 Fixar</button>
       </div>
       <div id="rec-bar" class="rec-bar" hidden>
         <span class="rec-dot"></span> Gravando <b id="rec-t">0:00</b>
@@ -166,7 +166,8 @@
           <button data-xact="focus">⛶ Modo Foco</button>
         </div>
         <div id="menu-note" class="menu" hidden>
-          <button data-xact="fav">⭐ Favoritar</button>
+          <button data-xact="pin" id="menu-pin">📌 Fixar no topo</button>
+          <button data-xact="fav" id="menu-fav">⭐ Favoritar</button>
           <button data-xact="done">✓ Concluir / reabrir</button>
           <button data-xact="archive">📦 Arquivar / desarquivar</button>
           <button data-xact="protect" id="menu-protect">🔐 Proteger nota</button>

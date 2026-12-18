@@ -448,6 +448,7 @@ export const Extras = {
 
     const xact = {
       fav: () => updateNote((n) => { n.fav = !n.fav; }, null),
+      pin: () => updateNote((n) => { n.pinned = !n.pinned; }, null),
       archive: () => { updateNote((n) => { n.archived = !n.archived; }); X.toast(cur() && cur().archived ? 'Nota arquivada 📦' : 'Nota desarquivada'); },
       done: () => updateNote((n) => { n.done = !n.done; n.status = n.done ? 'feito' : 'fazer'; }),
       dup: duplicar, share: compartilhar, listen: ouvir, dictate: ditar, focus: foco, protect: proteger,
@@ -555,7 +556,11 @@ export const Extras = {
   },
   onOpen(n) {
     const fav = $('#btn-fav');
-    if (fav) { fav.classList.toggle('on', !!n.fav); fav.textContent = n.fav ? '⭐' : '☆'; }
+    if (fav) { fav.classList.toggle('on', !!n.fav); fav.textContent = n.fav ? '⭐ Favoritada' : '☆ Favoritar'; fav.setAttribute('aria-pressed', String(!!n.fav)); }
+    const pin = $('#btn-pin');
+    if (pin) { pin.classList.toggle('on', !!n.pinned); pin.textContent = n.pinned ? '📌 Fixada' : '📌 Fixar'; pin.setAttribute('aria-pressed', String(!!n.pinned)); }
+    const mf = $('#menu-fav'); if (mf) mf.textContent = n.fav ? '⭐ Desfavoritar' : '⭐ Favoritar';
+    const mp = $('#menu-pin'); if (mp) mp.textContent = n.pinned ? '📌 Desfixar' : '📌 Fixar no topo';
     const prot = $('#menu-protect');
     if (prot) prot.textContent = n.protected ? '🔓 Tirar proteção da nota' : '🔐 Proteger nota';
   },
