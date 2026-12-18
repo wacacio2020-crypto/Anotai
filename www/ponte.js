@@ -1207,10 +1207,28 @@ function maybeStart() {
   }
 }
 
+/* ---------------- validade do backup e do ensaio ---------------- */
+// Backup e ensaio valem por 7 dias: depois disso as notas já mudaram
+// o bastante para o "feito ✓" não valer mais na hora de ligar.
+const STEP_TTL_MS = 7 * 24 * 3600000;
+function stepFresh(iso) {
+  const t = iso ? Date.parse(iso) : NaN;
+  return Number.isFinite(t) && Date.now() - t < STEP_TTL_MS;
+}
+function stepLabel(iso, feito) {
+  if (!iso) return 'ainda não feito pelo painel.';
+  if (stepFresh(iso)) {
+    return feito + ' em ' + esc(fmtDateTime(iso)) + ' ✓ (vale até ' +
+      esc(fmtDateTime(new Date(Date.parse(iso) + STEP_TTL_MS).toISOString())) + ')';
+  }
+  return feito + ' em ' + esc(fmtDateTime(iso)) + ', mas venceu (vale 7 dias) — faça de novo.';
+}
+
 /* ---------------- ensaio sem gravar (dry-run) ---------------- */
 function dryRun() {
-  const notes = X.liveNotes();
-  const report = { total: notes.length, viajam: 0, protegida: 0, grande: 0,
+  const all = X.liveNotes();
+  const notes = all.filter((n) => !n.trashed);
+  const report = { total: notes.length, lixeira: all.length - notes.length, viajam: 0, protegida: 0, grande: 0,
     cadernos: X.liveBooks().length, anexos: 0, anexosCortados: 0, titulosRepetidos: 0 };
   const titles = {};
   notes.forEach((n) => {
@@ -1233,8 +1251,8 @@ function dryRun() {
 async function enable() {
   if (!unlocked()) { toast('Desbloqueie o Anotaí com o PIN primeiro.'); return; }
   if (!state.user) { toast('Conecte a ponte com o seu Google primeiro (botão no painel).'); return; }
-  if (!store.backupAt) { toast('Faça o backup primeiro (botão no painel). Sem backup conferido, a ponte não migra.'); return; }
-  if (!store.dryRunAt) { toast('Faça o ensaio sem gravar primeiro, para ver o que vai viajar.'); return; }
+  if (!stepFresh(store.backupAt)) { toast(store.backupAt ? 'O backup do painel venceu (vale 7 dias). Faça um novo antes de ligar.' : 'Faça o backup primeiro (botão no painel). Sem backup conferido, a ponte não migra.'); return; }
+  if (!stepFresh(store.dryRunAt)) { toast(store.dryRunAt ? 'O ensaio venceu (vale 7 dias). Faça de novo para ver o que vai viajar.' : 'Faça o ensaio sem gravar primeiro, para ver o que vai viajar.'); return; }
   const ok = await X.askConfirm('Ligar a ponte neste aparelho?',
     'As notas sem proteção do Anotaí vão para a casa comum e passam a conversar com os outros cadernos. ' +
     'Nada é apagado aqui. Nota protegida fica fora. Desligar depois é um toque e não apaga nada.', 'Ligar a ponte');
@@ -1307,8 +1325,8 @@ function renderPanel(wrap) {
     steps.className = 'ponte-steps';
     steps.innerHTML =
       '<p><strong>Antes de ligar:</strong></p>' +
-      '<p>1) Backup — ' + (store.backupAt ? 'feito pelo painel em ' + esc(fmtDateTime(store.backupAt)) + ' ✓' : 'ainda não feito pelo painel.') + '</p>' +
-      '<p>2) Ensaio sem gravar — ' + (store.dryRunAt ? 'feito em ' + esc(fmtDateTime(store.dryRunAt)) + ' ✓' : 'ainda não feito.') + '</p>';
+      '<p>1) Backup — ' + stepLabel(store.backupAt, 'feito pelo painel') + '</p>' +
+      '<p>2) Ensaio sem gravar — ' + stepLabel(store.dryRunAt, 'feito') + '</p>';
     wrap.appendChild(steps);
     wrap.appendChild(panelButton('💾 Fazer backup agora', 'ponte-btn', async () => {
       const ok = await X.askConfirm('Fazer backup?', 'O backup é um arquivo comum, sem senha: quem tiver o arquivo lê suas notas. Guarde em lugar seguro. Baixar mesmo assim?', 'Baixar backup');
@@ -1337,15 +1355,16 @@ function renderPanel(wrap) {
       const r = store.dryRun;
       const rep = document.createElement('p');
       rep.className = 'ponte-report';
-      rep.textContent = 'Ensaio: ' + r.total + ' nota(s) no total · ' + r.viajam + ' viajam · ' +
+      rep.textContent = 'Ensaio: ' + r.total + ' nota(s) no total (sem contar a lixeira' +
+        (r.lixeira ? ': ' + r.lixeira + ' lá' : '') + ') · ' + r.viajam + ' viajam · ' +
         r.protegida + ' protegida(s) ficam fora · ' + r.grande + ' grande(s) demais ficam fora · ' +
         r.cadernos + ' caderno(s) · ' + r.anexos + ' nota(s) com anexo (viajam com aviso no lugar do anexo, por enquanto)' +
         (r.titulosRepetidos ? ' · ' + r.titulosRepetidos + ' título(s) repetido(s) — nota parecida não é fundida sozinha.' : '.');
       wrap.appendChild(rep);
     }
     const enableBtn = panelButton('🌉 Ligar a ponte neste aparelho', 'ponte-btn ponte-primary', enable);
-    enableBtn.disabled = !state.user || !store.backupAt || !store.dryRunAt;
-    if (enableBtn.disabled) enableBtn.title = 'Conecte a ponte, faça o backup e o ensaio primeiro.';
+    enableBtn.disabled = !state.user || !stepFresh(store.backupAt) || !stepFresh(store.dryRunAt);
+    if (enableBtn.disabled) enableBtn.title = 'Conecte a ponte, faça o backup e o ensaio (valem 7 dias) primeiro.';
     wrap.appendChild(enableBtn);
   } else {
     wrap.appendChild(panelButton('☁ Sincronizar a ponte agora', 'ponte-btn ponte-primary', async () => {

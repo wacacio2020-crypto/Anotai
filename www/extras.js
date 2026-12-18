@@ -168,7 +168,8 @@ function duplicar() {
   const n = cur(); if (!n) return;
   X.flush();
   const copy = JSON.parse(JSON.stringify(n));
-  delete copy.id; delete copy.deleted; delete copy.remind; delete copy.reminded;
+  delete copy.id; delete copy.deleted; delete copy.remind; delete copy.reminded; delete copy.remindRepeat; delete copy.remindPre; delete copy.remindPreDone;
+  delete copy.editLocked; delete copy.editCompletedAt;
   copy.title = (n.title || 'Sem título') + ' (cópia)';
   X.newNote(copy);
   X.toast('Nota duplicada com caderno, etiquetas e anexos 📋');
@@ -208,12 +209,14 @@ function ouvir() {
 }
 
 function ditar() {
+  if (X.isEditingLocked && X.isEditingLocked()) { X.toast('Habilite a edição para ditar nesta nota.'); return; }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { X.toast('Este navegador não tem ditado por voz.'); return; }
   const r = new SR();
   r.lang = 'pt-BR'; r.interimResults = false;
   X.toast('Ouvindo… fale agora 🎙️', 6000);
   r.onresult = (e) => {
+    if (X.isEditingLocked && X.isEditingLocked()) { X.toast('A edição foi concluída: o ditado não foi inserido.'); return; }
     const texto = [...e.results].map((x) => x[0].transcript).join(' ');
     X.restoreRange();
     document.execCommand('insertText', false, texto + ' ');
@@ -390,6 +393,7 @@ function localizar() {
   setTimeout(() => $('#find-q').focus(), 50);
 }
 function substituir(todas) {
+  if (X.isEditingLocked && X.isEditingLocked()) { $('#find-msg').textContent = 'Habilite a edição para substituir texto.'; return; }
   const q = $('#find-q').value, r = $('#find-r').value;
   if (!q) return;
   const body = X.getBody();
@@ -458,8 +462,16 @@ export const Extras = {
       datetime: () => { X.restoreRange(); document.execCommand('insertText', false, new Date().toLocaleString('pt-BR') + ' '); X.saveSoon(); },
       emoji: () => { renderEmoji(); $('#dlg-emoji').showModal(); },
     };
+    const xactEdicao = new Set(['undo', 'redo', 'datetime', 'emoji', 'find', 'dictate']);
     document.querySelectorAll('[data-xact]').forEach((b) => {
-      b.addEventListener('click', () => { closeMenus(); const f = xact[b.dataset.xact]; if (f) f(); });
+      b.addEventListener('click', () => {
+        closeMenus();
+        if (xactEdicao.has(b.dataset.xact) && X.isEditingLocked && X.isEditingLocked()) {
+          X.toast('Habilite a edição para alterar esta nota.');
+          return;
+        }
+        const f = xact[b.dataset.xact]; if (f) f();
+      });
     });
 
     // lateral: Hoje, Mais ferramentas
@@ -491,6 +503,7 @@ export const Extras = {
       const b = e.target.closest('[data-emoji]');
       if (!b) return;
       $('#dlg-emoji').close();
+      if (X.isEditingLocked && X.isEditingLocked()) { X.toast('Habilite a edição para inserir emoji.'); return; }
       X.restoreRange();
       document.execCommand('insertText', false, b.dataset.emoji + ' ');
       X.saveSoon();

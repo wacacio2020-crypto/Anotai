@@ -97,8 +97,12 @@
         <button id="btn-drive-connect">Conectar ao Drive</button>
       </div>
       <div class="details-bar pad">
-        <span id="badge" class="badge">✏️ Editando</span>
-        <button type="button" id="btn-details" class="link-btn">Detalhes da nota ▾</button>
+        <span id="badge" class="badge" role="status" aria-live="polite">👁️ Leitura</span>
+        <div class="edit-actions" role="group" aria-label="Estado de edição da nota">
+          <button type="button" id="btn-enable-edit" class="edit-btn">✏️ Habilitar edição</button>
+          <button type="button" id="btn-complete-edit" class="edit-btn" hidden>✓ Concluir edição</button>
+        </div>
+        <button type="button" id="btn-details" class="link-btn">Detalhes <span class="details-note">da nota</span> ▾</button>
       </div>
       <div id="details" class="details pad" hidden>
         <label>Prioridade <select id="sel-priority">
@@ -124,10 +128,10 @@
         </select>
         <button data-cmd="bold" title="Negrito (Ctrl+B)"><b>N</b></button>
         <button data-cmd="italic" title="Itálico (Ctrl+I)"><i>I</i></button>
-        <button data-cmd="underline" title="Sublinhado (Ctrl+U)"><u>S</u></button>
-        <button data-cmd="insertUnorderedList" title="Lista">• Lista</button>
-        <button data-cmd="insertOrderedList" title="Lista numerada">1. Lista</button>
-        <button data-act="todo" title="Lista de tarefas">☑ Tarefa</button>
+        <button data-cmd="underline" class="tb-opt" title="Sublinhado (Ctrl+U)"><u>S</u></button>
+        <button data-cmd="insertUnorderedList" class="tb-opt" title="Lista">• Lista</button>
+        <button data-cmd="insertOrderedList" class="tb-opt" title="Lista numerada">1. Lista</button>
+        <button data-act="todo" class="tb-opt" title="Lista de tarefas">☑ Tarefa</button>
         <button data-act="attach" title="Anexar arquivo">📎 Anexar</button>
         <button type="button" data-menu="menu-insert" class="menu-btn2">Inserir ▾</button>
         <button type="button" data-menu="menu-more" class="menu-btn2">Mais ▾</button>
@@ -145,6 +149,10 @@
           <button data-xact="datetime">🕒 Data e hora</button>
         </div>
         <div id="menu-more" class="menu" hidden>
+          <button data-cmd="underline" class="only-narrow"><u>S</u> Sublinhado</button>
+          <button data-cmd="insertUnorderedList" class="only-narrow">• Lista</button>
+          <button data-cmd="insertOrderedList" class="only-narrow">1. Lista numerada</button>
+          <button data-act="todo" class="only-narrow">☑ Tarefa</button>
           <button data-xact="undo">↩️ Desfazer</button>
           <button data-xact="redo">↪️ Refazer</button>
           <button data-cmd="strikeThrough">Tachado</button>
@@ -274,6 +282,30 @@
     <h3>Lembrete</h3>
     <p id="remind-info" class="muted"></p>
     <input id="remind-at" type="datetime-local">
+    <div class="remind-presets">
+      <button type="button" data-preset="hour">Daqui a 1 hora</button>
+      <button type="button" data-preset="tonight">Hoje às 20h</button>
+      <button type="button" data-preset="tomorrow">Amanhã às 9h</button>
+      <button type="button" data-preset="week">Semana que vem</button>
+    </div>
+    <label class="lbl">Repetir
+      <select id="remind-repeat">
+        <option value="">Não repetir</option>
+        <option value="daily">Todo dia</option>
+        <option value="weekdays">Dias úteis (seg–sex)</option>
+        <option value="weekly">Toda semana</option>
+        <option value="monthly">Todo mês</option>
+      </select>
+    </label>
+    <label class="lbl">Avisar antes
+      <select id="remind-pre">
+        <option value="0">Não avisar antes</option>
+        <option value="10">10 minutos antes</option>
+        <option value="30">30 minutos antes</option>
+        <option value="60">1 hora antes</option>
+        <option value="1440">1 dia antes</option>
+      </select>
+    </label>
     <div class="row">
       <button type="button" id="remind-save">Salvar lembrete</button>
       <button type="button" id="remind-clear" class="danger">Remover</button>

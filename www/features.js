@@ -50,7 +50,7 @@ function insertTable() {
 }
 
 function tableTab(e) {
-  if (e.key !== 'Tab') return;
+  if (e.key !== 'Tab' || (X.isEditingLocked && X.isEditingLocked())) return;
   const nd = getSelection().anchorNode;
   const td = nd && (nd.nodeType === 1 ? nd : nd.parentElement).closest('td,th');
   if (!td || !X.getBody().contains(td)) return;
@@ -70,32 +70,63 @@ function tableTab(e) {
 }
 
 /* ---------- lembretes ---------- */
+const REPEAT_LABEL = { daily: 'todo dia', weekdays: 'dias úteis', weekly: 'toda semana', monthly: 'todo mês' };
+function nextOccurrence(ts, repeat, after = Date.now()) {
+  const d = new Date(ts);
+  const step = () => {
+    if (repeat === 'daily') d.setDate(d.getDate() + 1);
+    else if (repeat === 'weekly') d.setDate(d.getDate() + 7);
+    else if (repeat === 'monthly') {
+      const day = d.getDate();
+      d.setDate(1); d.setMonth(d.getMonth() + 1);
+      const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+      d.setDate(Math.min(day, last));
+    } else if (repeat === 'weekdays') {
+      do { d.setDate(d.getDate() + 1); } while (d.getDay() === 0 || d.getDay() === 6);
+    }
+  };
+  step();
+  let guard = 0;
+  while (d.getTime() <= after && guard++ < 400) step();
+  return d.getTime();
+}
 function renderRemindBar(n) {
   const bar = $('#remind-bar');
   if (!n || !n.remind || n.trashed) { bar.hidden = true; return; }
   const late = n.remind <= Date.now();
   bar.className = 'remind-bar' + (late ? ' late' : '');
   bar.hidden = false;
-  bar.innerHTML = `🔔 ${late ? 'Lembrete de' : 'Lembrete para'} <b>${esc(X.fmt(n.remind))}</b>
-    <button type="button" data-r="snooze">Adiar 1 hora</button><button type="button" data-r="done">Concluir</button>`;
+  const extra = [
+    n.remindRepeat ? '↻ ' + (REPEAT_LABEL[n.remindRepeat] || n.remindRepeat) : '',
+    n.remindPre ? 'avisa ' + (n.remindPre >= 1440 ? '1 dia' : n.remindPre >= 60 ? '1 hora' : n.remindPre + ' min') + ' antes' : '',
+  ].filter(Boolean).join(' · ');
+  bar.innerHTML = `🔔 ${late ? 'Lembrete de' : 'Lembrete para'} <b>${esc(X.fmt(n.remind))}</b>${extra ? ' <span>(' + esc(extra) + ')</span>' : ''}
+    <button type="button" data-r="snooze10">Adiar 10 min</button><button type="button" data-r="snooze">Adiar 1 hora</button><button type="button" data-r="tomorrow">Amanhã às 9h</button><button type="button" data-r="done">Concluir</button>`;
 }
 
-function setRemind(n, ts) {
+function setRemind(n, ts, opts = {}) {
   X.flush();
-  if (ts) { n.remind = ts; n.reminded = false; } else { delete n.remind; delete n.reminded; }
+  if (ts) {
+    n.remind = ts; n.reminded = false; n.remindPreDone = false;
+    if ('repeat' in opts) { if (opts.repeat) n.remindRepeat = opts.repeat; else delete n.remindRepeat; }
+    if ('pre' in opts) { if (opts.pre) n.remindPre = opts.pre; else delete n.remindPre; }
+  } else {
+    delete n.remind; delete n.reminded; delete n.remindRepeat; delete n.remindPre; delete n.remindPreDone;
+  }
   n.updated = Date.now();
   X.persist('notes', n);
   renderRemindBar(n);
   X.render();
 }
 
-function fire(n) {
+function fire(n, pre) {
   const masked = n.protected || (X.Lock && X.Lock.isLocked());
-  const t = masked ? '🔔 Você tem um lembrete no Anotaí' : '🔔 ' + (n.title || 'Lembrete');
-  if (!masked) X.toast(t, 7000);
+  const t = masked ? '🔔 Você tem um lembrete no Anotaí'
+    : '🔔 ' + (pre ? 'Em breve: ' : '') + (n.title || 'Lembrete');
+  if (!masked) X.toast(t + (pre ? ' — ' + X.fmt(n.remind) : ''), 7000);
   if ('Notification' in window && Notification.permission === 'granted') {
     try {
-      const nn = new Notification(t, { body: masked ? 'Desbloqueie para ver.' : (n.text || '').slice(0, 110), icon: 'icons/icon-192.png', tag: n.id });
+      const nn = new Notification(t, { body: masked ? 'Desbloqueie para ver.' : (n.text || '').slice(0, 110), icon: 'icons/icon-192.png', tag: n.id + (pre ? '-pre' : '') });
       nn.onclick = () => { window.focus(); X.openNote(n.id); nn.close(); };
     } catch (_) { /* alguns aparelhos não permitem */ }
   }
@@ -103,11 +134,27 @@ function fire(n) {
 
 function checkReminders() {
   const now = Date.now();
+  let changed = false;
+  // aviso prévio: apita uma vez, antes da hora marcada
+  const preDue = X.liveNotes().filter((n) => n.remind && n.remindPre && !n.remindPreDone && !n.trashed
+    && n.remind > now && now >= n.remind - n.remindPre * 60000);
+  preDue.forEach((n) => { n.remindPreDone = true; X.persist('notes', n); changed = true; });
+  preDue.slice(0, 3).forEach((n) => fire(n, true));
   const due = X.liveNotes().filter((n) => n.remind && !n.reminded && !n.trashed && n.remind <= now);
-  if (!due.length) return;
-  due.forEach((n) => { n.reminded = true; n.updated = now; X.persist('notes', n); });
-  due.slice(0, 3).forEach(fire);
-  if (due.length > 3 && !(X.Lock && X.Lock.isLocked())) X.toast(`🔔 Mais ${due.length - 3} lembretes venceram. Veja em "Lembretes".`, 7000);
+  if (due.length) {
+    due.forEach((n) => {
+      if (n.remindRepeat) {
+        // repetindo: avisa e já marca a próxima vez (pulando as vencidas)
+        n.remind = nextOccurrence(n.remind, n.remindRepeat, now);
+        n.reminded = false; n.remindPreDone = false;
+      } else n.reminded = true;
+      n.updated = now; X.persist('notes', n);
+    });
+    due.slice(0, 3).forEach((n) => fire(n, false));
+    if (due.length > 3 && !(X.Lock && X.Lock.isLocked())) X.toast(`🔔 Mais ${due.length - 3} lembretes venceram. Veja em "Lembretes".`, 7000);
+    changed = true;
+  }
+  if (!changed) return;
   X.render();
   const c = cur();
   if (c) renderRemindBar(c);
@@ -145,6 +192,7 @@ async function restoreVersion(id) {
   const n = cur();
   const v = ($('#hist-list')._list || []).find((x) => x.id === id);
   if (!n || !v) return;
+  if (X.isEditingLocked && X.isEditingLocked()) { X.toast('Habilite a edição para restaurar uma versão.'); return; }
   await saveVersion(n.id, n.title, n.html); // guarda a versão atual antes de trocar
   n.title = v.title; n.html = v.html; n.text = textOf(v.html); n.updated = Date.now();
   X.persist('notes', n);
@@ -314,6 +362,7 @@ export const Features = {
     $('#pal').addEventListener('click', (e) => {
       const b = e.target.closest('[data-c]');
       if (!b) return;
+      if (X.isEditingLocked && X.isEditingLocked()) { $('#pal').hidden = true; X.toast('Habilite a edição para alterar esta nota.'); return; }
       const kind = $('#pal').dataset.kind;
       X.restoreRange();
       document.execCommand('styleWithCSS', false, true);
@@ -331,13 +380,28 @@ export const Features = {
       const n = cur(); if (!n || n.trashed) return;
       const d = new Date(Date.now() + 3600000); d.setMinutes(0, 0, 0);
       $('#remind-at').value = toLocalInput(n.remind || d.getTime());
-      $('#remind-info').textContent = 'O aviso aparece enquanto o Anotaí estiver aberto neste aparelho.';
+      $('#remind-repeat').value = n.remindRepeat || '';
+      $('#remind-pre').value = String(n.remindPre || 0);
+      $('#remind-info').textContent = 'O aviso aparece enquanto o Anotaí estiver aberto neste aparelho. Com o aplicativo totalmente fechado, o vencido aparece ao abrir.';
       $('#dlg-remind').showModal();
     };
+    document.querySelectorAll('#dlg-remind [data-preset]').forEach((b) => {
+      b.onclick = () => {
+        const d = new Date();
+        if (b.dataset.preset === 'hour') d.setTime(Date.now() + 3600000);
+        else if (b.dataset.preset === 'tonight') { d.setHours(20, 0, 0, 0); if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1); }
+        else if (b.dataset.preset === 'tomorrow') { d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); }
+        else { d.setDate(d.getDate() + 7); d.setHours(9, 0, 0, 0); }
+        $('#remind-at').value = toLocalInput(d.getTime());
+      };
+    });
     $('#remind-save').onclick = () => {
       const n = cur(); const v = $('#remind-at').value;
       if (!n || !v) return;
-      setRemind(n, new Date(v).getTime());
+      setRemind(n, new Date(v).getTime(), {
+        repeat: $('#remind-repeat').value || '',
+        pre: Number($('#remind-pre').value) || 0,
+      });
       if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
       $('#dlg-remind').close();
       X.toast('Lembrete salvo 🔔');
@@ -346,7 +410,13 @@ export const Features = {
     $('#remind-bar').addEventListener('click', (e) => {
       const b = e.target.closest('[data-r]'); const n = cur();
       if (!b || !n) return;
-      setRemind(n, b.dataset.r === 'snooze' ? Date.now() + 3600000 : null);
+      if (b.dataset.r === 'done') {
+        // concluindo um lembrete que repete: vai para a próxima vez
+        if (n.remindRepeat && n.remind) setRemind(n, nextOccurrence(n.remind, n.remindRepeat));
+        else setRemind(n, null);
+      } else if (b.dataset.r === 'snooze10') setRemind(n, Date.now() + 600000);
+      else if (b.dataset.r === 'tomorrow') { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); setRemind(n, d.getTime()); }
+      else setRemind(n, Date.now() + 3600000);
     });
     setInterval(checkReminders, 15000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) checkReminders(); });
@@ -388,6 +458,7 @@ export const Features = {
 
   // botões da barra de ferramentas que o app.js não trata
   act(name, btn) {
+    if (X.isEditingLocked && X.isEditingLocked()) { X.toast('Habilite a edição para alterar esta nota.'); return; }
     if (name === 'color' || name === 'hilite') openPalette(name, btn);
     else if (name === 'code') insertCode();
     else if (name === 'table') insertTable();

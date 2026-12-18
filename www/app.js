@@ -258,13 +258,13 @@ function renderList() {
     const snippet = n.protected && !S.protectedOk.has(n.id) ? 'Nota protegida — toque e confirme o PIN para abrir.' : (n.text || '').replace(/\s+/g, ' ').slice(0, 150);
     const tags = (n.archived ? '<span class="chip archived">📦 arquivada</span>' : '') + (n.tags || []).slice(0, 3).map((t) => `<span class="chip">#${esc(t)}</span>`).join('');
     const hasAtt = (n.atts || []).some((a) => a.kind === 'file') ? '<span title="Tem anexos">📎</span>' : '';
-    const rem = n.remind ? `<span class="rem${n.remind <= now() ? ' late' : ''}">🔔 ${fmt(n.remind)}</span>` : '';
+    const rem = n.remind ? `<span class="rem${n.remind <= now() ? ' late' : ''}">🔔 ${fmt(n.remind)}${n.remindRepeat ? ' ↻' : ''}</span>` : '';
     const pri = n.priority === 'alta' ? '🔴 ' : n.priority === 'media' ? '🟡 ' : n.priority === 'baixa' ? '🟢 ' : '';
     const due = n.due ? `<span class="rem">⏰ ${esc(n.due.split('-').reverse().join('/'))}</span>` : '';
     return `<div class="nt${n.id === S.cur ? ' on' : ''}${n.protected ? ' protected' : ''}" data-id="${esc(n.id)}" role="button" tabindex="0" aria-label="Nota ${esc(n.title || 'Sem título')}">
       <span class="bar" style="background:${esc(b ? b.color : 'var(--line)')}"></span>
       <span class="nt-actions"><span class="grip" data-grip title="Arrastar para mudar de posição">⠿</span>${n.trashed ? '' : `<button type="button" class="nt-act${n.pinned ? ' on' : ''}" data-card-pin title="${n.pinned ? 'Desfixar' : 'Fixar no topo'}" aria-label="${n.pinned ? 'Desfixar' : 'Fixar'} a nota ${esc(n.title || 'Sem título')}" aria-pressed="${!!n.pinned}">📌</button><button type="button" class="nt-act${n.fav ? ' on' : ''}" data-card-fav title="${n.fav ? 'Desfavoritar' : 'Favoritar'}" aria-label="${n.fav ? 'Desfavoritar' : 'Favoritar'} a nota ${esc(n.title || 'Sem título')}" aria-pressed="${!!n.fav}">${n.fav ? '⭐' : '☆'}</button>`}</span>
-      <h3>${n.protected ? '🔐 ' : ''}${n.pinned ? '📌 ' : ''}${n.fav ? '⭐ ' : ''}${pri}${esc(n.title || 'Sem título')}</h3>
+      <h3>${n.protected ? '🔐 ' : ''}${pri}${esc(n.title || 'Sem título')}</h3>
       <p>${esc(snippet) || '<i>Nota vazia</i>'}</p>
       <div class="meta"><span>${fmt(n.updated)}</span>${due}${rem}${hasAtt}${tags}</div></div>`;
   }).join('') + (list.length > S.listLimit
@@ -300,10 +300,74 @@ function togglePinFav(n, campo) {
     ? (n.pinned ? 'Nota fixada no topo 📌' : 'Nota desfixada')
     : (n.fav ? 'Nota favoritada ⭐' : 'Nota desfavoritada'), 1800);
 }
+// Nota existente abre em leitura; nota nova nasce editando (editLocked=false).
+// Concluir salva e trava a nota; habilitar destrava. O estado fica na nota,
+// sincroniza com ela e não viaja pela ponte (não entra no conteúdo comum).
+const isEditLocked = (n) => !n || !!n.trashed || n.editLocked !== false;
+const currentEditLocked = () => isEditLocked(S.notes.get(S.cur));
 function updateBadge(n) {
   const b = $('#badge');
   if (!b) return;
-  b.textContent = n.trashed ? '🔒 Na lixeira' : n.protected ? '🔐 Protegida' : n.done || n.status === 'feito' ? '✓ Concluída' : n.archived ? '📦 Arquivada' : '✏️ Editando';
+  const locked = isEditLocked(n);
+  b.classList.toggle('reading', locked && !n.trashed);
+  b.textContent = n.trashed ? '🔒 Na lixeira'
+    : locked ? '👁️ Leitura' + (n.protected ? ' · 🔐' : '')
+    : '✏️ Editando' + (n.protected ? ' · 🔐' : '');
+  b.title = n.trashed ? 'Restaure a nota para voltar a editar'
+    : locked ? 'Nota em leitura: toque em Habilitar edição para alterar'
+    : 'Nota aberta para edição: toque em Concluir edição para salvar e travar';
+}
+function applyEditState(n) {
+  if (!n) return;
+  const locked = isEditLocked(n), tr = !!n.trashed;
+  body.contentEditable = locked ? 'false' : 'true';
+  body.setAttribute('aria-readonly', String(locked));
+  title.readOnly = locked;
+  tagsIn.readOnly = locked;
+  sel.disabled = locked;
+  ['#sel-priority', '#sel-status', '#inp-due'].forEach((id) => { $(id).disabled = locked; });
+  const toolbar = $('#toolbar');
+  toolbar.classList.toggle('off', tr);
+  toolbar.classList.toggle('reading', locked && !tr);
+  // Formatação/inserir travam em leitura; o menu ⋯ Nota continua
+  // disponível para favoritar, lembrar, exportar, duplicar etc.
+  toolbar.querySelectorAll(':scope > button, :scope > select, .menu button').forEach((el) => {
+    const noteAction = el.dataset.menu === 'menu-note' || !!el.closest('#menu-note');
+    el.disabled = tr || (locked && !noteAction);
+  });
+  body.querySelectorAll('.todo input[type=checkbox]').forEach((i) => { i.disabled = locked; });
+  $('#btn-enable-edit').hidden = !locked || tr;
+  $('#btn-complete-edit').hidden = locked || tr;
+  $('#pane').dataset.editState = tr ? 'trash' : locked ? 'reading' : 'editing';
+  updateBadge(n);
+  renderAtts(n);
+}
+function setEditLocked(locked) {
+  const n = S.notes.get(S.cur);
+  if (!n || n.trashed) return;
+  if (locked) {
+    flush(); // salva o que estiver pendente antes de travar
+    n.editLocked = true;
+    n.editCompletedAt = now();
+  } else {
+    n.editLocked = false;
+    delete n.editCompletedAt;
+  }
+  n.updated = now();
+  persist('notes', n);
+  applyEditState(n);
+  renderList(); updateFoot(n);
+  if (locked) {
+    $('#btn-enable-edit').focus({ preventScroll: true });
+    toast('Edição concluída e salva ✓', 1800);
+  } else if (!title.value.trim()) {
+    title.focus();
+  } else if (lastRange && body.contains(lastRange.commonAncestorContainer)) {
+    restoreRange();
+  } else {
+    body.focus({ preventScroll: true });
+    focusEnd(body);
+  }
 }
 function updateFoot(n) {
   const words = (n.text || '').trim() ? (n.text.trim().split(/\s+/).length) : 0;
@@ -331,16 +395,12 @@ async function openNote(id) {
   fillBooks(n.bookId);
   tagsIn.value = (n.tags || []).join(', ');
   refreshPinFav(n);
-  const tr = !!n.trashed;
-  $('#trash-bar').hidden = !tr;
-  body.contentEditable = tr ? 'false' : 'true';
-  title.readOnly = tr; tagsIn.readOnly = tr; sel.disabled = tr;
-  $('#toolbar').classList.toggle('off', tr);
+  $('#trash-bar').hidden = !n.trashed;
   $('#sel-priority').value = n.priority || '';
   $('#sel-status').value = n.status || (n.done ? 'feito' : 'fazer');
   $('#inp-due').value = n.due || '';
-  updateBadge(n);
-  renderAtts(n); resolveImages(n); updateFoot(n);
+  applyEditState(n);
+  resolveImages(n); updateFoot(n);
   Features.onOpen(n);
   Extras.onOpen(n);
   app.dataset.pane = 'editor';
@@ -367,7 +427,7 @@ function flush() { if (S.timer) saveNow(); }
 function saveNow() {
   clearTimeout(S.timer); S.timer = null;
   const n = S.notes.get(S.cur);
-  if (!n || n.trashed || n.deleted) return;
+  if (!n || n.deleted || isEditLocked(n)) return;
   n.title = title.value.trim().slice(0, 200);
   n.html = cleanHtml();
   n.text = body.innerText.trim();
@@ -396,9 +456,11 @@ function newNote(init = {}) {
     tags: [...new Set([...(S.view.t === 'tag' && !init.bookId ? [S.view.id] : []), ...(init.tags || [])])],
     pinned: !!init.pinned, trashed: false, fav: !!init.fav, archived: !!init.archived,
     done: !!init.done, status: init.status || 'fazer', order: now(), created: now(), updated: now(),
+    editLocked: false,
     atts: JSON.parse(JSON.stringify(init.atts || [])),
   });
-  delete n.deleted; delete n.remind; delete n.reminded;
+  delete n.deleted; delete n.remind; delete n.reminded; delete n.remindRepeat; delete n.remindPre; delete n.remindPreDone;
+  delete n.editCompletedAt;
   if (n.protected) S.protectedOk.add(n.id);
   S.notes.set(n.id, n);
   put('notes', n);
@@ -428,7 +490,7 @@ function resolveImages(n) {
 function renderAtts(n) {
   const files = (n.atts || []).filter((a) => a.kind === 'file' || a.kind === 'audio');
   const mb = (b) => (b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
-  $('#atts').innerHTML = files.map((a) => `<div class="att"><button type="button" class="att-open" data-preview="${esc(a.id)}" title="Abrir aqui dentro">${a.kind === 'audio' ? '▶️ 🎙️' : '📎'} ${esc(a.name)} <small>${mb(a.size || 0)} · abrir</small></button><button type="button" data-dl="${esc(a.id)}" title="Baixar" aria-label="Baixar anexo">⬇️</button>${n.trashed ? '' : `<button type="button" data-rm="${esc(a.id)}" title="Remover" aria-label="Remover anexo">✕</button>`}</div>`).join('');
+  $('#atts').innerHTML = files.map((a) => `<div class="att"><button type="button" class="att-open" data-preview="${esc(a.id)}" title="Abrir aqui dentro">${a.kind === 'audio' ? '▶️ 🎙️' : '📎'} ${esc(a.name)} <small>${mb(a.size || 0)} · abrir</small></button><button type="button" data-dl="${esc(a.id)}" title="Baixar" aria-label="Baixar anexo">⬇️</button>${isEditLocked(n) ? '' : `<button type="button" data-rm="${esc(a.id)}" title="Remover" aria-label="Remover anexo">✕</button>`}</div>`).join('');
 }
 
 function compressImage(file, max = 1280, q = 0.72) {
@@ -454,11 +516,13 @@ function restoreRange() {
 
 async function handleImage(file) {
   const n = S.notes.get(S.cur);
-  if (!n || !file) return;
+  if (!n || !file || isEditLocked(n)) return;
+  const noteId = n.id;
   try {
     if (Drive.ready()) {
       toast('Enviando imagem para o Drive…');
       const meta = await Drive.upload(file);
+      if (S.cur !== noteId || isEditLocked(n)) { toast('A edição foi concluída: a imagem não foi inserida.', 5000); return; }
       n.atts = [...(n.atts || []), { id: meta.id, name: file.name, type: file.type, size: file.size, kind: 'img' }];
       const u = URL.createObjectURL(file);
       blobUrls.set(meta.id, u);
@@ -472,6 +536,7 @@ async function handleImage(file) {
         if (data.length <= 600000) break;
       }
       if (data.length > 600000) { toast('Imagem grande: conecte o Google Drive (Conta) para inserir sem limite.', 5000); return; }
+      if (S.cur !== noteId || isEditLocked(n)) { toast('A edição foi concluída: a imagem não foi inserida.', 5000); return; }
       restoreRange();
       document.execCommand('insertHTML', false, `<img src="${data}" alt="${esc(file.name)}"><br>`);
     }
@@ -481,10 +546,12 @@ async function handleImage(file) {
 
 async function handleAttach(file, kind = 'file') {
   const n = S.notes.get(S.cur);
-  if (!n || !file) return;
+  if (!n || !file || isEditLocked(n)) return false;
+  const noteId = n.id;
   try {
     toast('Enviando ' + file.name + '…', 60000);
     const meta = await Drive.upload(file, (p) => toast(`Enviando ${file.name}… ${p}%`, 60000));
+    if (S.cur !== noteId || isEditLocked(n)) { toast('A edição foi concluída: o anexo não foi inserido.', 5000); return false; }
     n.atts = [...(n.atts || []), { id: meta.id, name: file.name, type: file.type, size: file.size, kind }];
     saveNow(); renderAtts(n);
     toast(kind === 'audio' ? 'Áudio salvo no seu Drive ✅' : 'Anexo salvo no seu Drive ✅');
@@ -574,6 +641,7 @@ function closestFromSel(sel) {
 }
 
 body.addEventListener('keydown', (e) => {
+  if (currentEditLocked()) return;
   if (e.key === 'Enter' && !e.shiftKey) {
     const todo = closestFromSel('.todo');
     if (!todo || !body.contains(todo)) return;
@@ -599,10 +667,12 @@ body.addEventListener('keydown', (e) => {
 });
 
 body.addEventListener('change', (e) => {
+  if (currentEditLocked()) return;
   if (e.target.matches('input[type=checkbox]')) saveSoon();
 });
 
 body.addEventListener('paste', (e) => {
+  if (currentEditLocked()) { e.preventDefault(); return; }
   const cd = e.clipboardData;
   if (!cd) return;
   const img = [...cd.files].find((f) => f.type.startsWith('image/'));
@@ -689,7 +759,7 @@ function refreshTextSize() {
 }
 selTextSize.addEventListener('change', () => {
   const pt = Number(selTextSize.value);
-  if (!pt || $('#toolbar').classList.contains('off')) { refreshTextSize(); return; }
+  if (!pt || currentEditLocked()) { refreshTextSize(); return; }
   restoreRange();
   const s = getSelection();
   if (!s.rangeCount || !body.contains(s.anchorNode)) {
@@ -733,7 +803,9 @@ document.addEventListener('selectionchange', () => {
 $('#toolbar').addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
 $('#toolbar').addEventListener('click', async (e) => {
   const b = e.target.closest('button');
-  if (!b || $('#toolbar').classList.contains('off')) return;
+  if (!b || b.disabled) return;
+  // Em leitura, só as ações do menu ⋯ Nota continuam disponíveis.
+  if (currentEditLocked() && !b.closest('#menu-note')) return;
   if (b.dataset.cmd) { restoreRange(); document.execCommand(b.dataset.cmd); saveSoon(); return; }
   if (b.dataset.block) { restoreRange(); document.execCommand('formatBlock', false, b.dataset.block); saveSoon(); return; }
   switch (b.dataset.act) {
@@ -775,6 +847,8 @@ $('#btn-search-mobile').onclick = () => { app.classList.add('side-open'); setTim
 $('#scrim').onclick = () => app.classList.remove('side-open');
 $('#btn-back').onclick = () => { flush(); app.dataset.pane = 'list'; };
 
+$('#btn-enable-edit').onclick = () => setEditLocked(false);
+$('#btn-complete-edit').onclick = () => setEditLocked(true);
 $('#btn-details').onclick = () => { const d = $('#details'); d.hidden = !d.hidden; };
 ['#sel-priority', '#sel-status', '#inp-due'].forEach((id) => { $(id).addEventListener('change', saveSoon); });
 $('#btn-fav').onclick = () => { const n = S.notes.get(S.cur); if (n) togglePinFav(n, 'fav'); };
@@ -826,7 +900,8 @@ $('#atts').addEventListener('click', async (e) => {
   }
   if (rm) {
     const n = S.notes.get(S.cur);
-    if (!n || !(await askConfirm('Remover anexo?', 'Remover este anexo da nota? Se nenhuma outra nota usar o arquivo, ele também sai do Drive.', 'Remover'))) return;
+    if (!n || isEditLocked(n)) return;
+    if (!(await askConfirm('Remover anexo?', 'Remover este anexo da nota? Se nenhuma outra nota usar o arquivo, ele também sai do Drive.', 'Remover'))) return;
     const id = rm.dataset.rm;
     if (!driveStillUsed(id, n.id)) Drive.remove(id).catch(() => toast('⚠️ O anexo saiu da nota, mas não consegui apagar do Drive.', 6000));
     n.atts = n.atts.filter((a) => a.id !== id);
@@ -1223,6 +1298,7 @@ async function boot() {
   if (matchMedia('(max-width:860px)').matches) app.dataset.pane = 'list';
   const ctx = {
     S, app, Drive, Sync, Lock, toast, persist, saveSoon, flush, openNote, newNote, render, liveNotes, liveBooks, fmt,
+    isEditingLocked: currentEditLocked,
     restoreRange, cleanHtml, handleImage, handleAttach, connectDrive, getBody: () => body,
     syncNow, openAccount, sanitize, esc, uid, showEmpty, fillBooks, askConfirm, askText, backupData,
     markProtectedUnlocked: (id) => S.protectedOk.add(id),
