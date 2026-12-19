@@ -460,5 +460,46 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script type="module" src="app.js"></script>
+
+<script>
+/* Barrinha horizontal visível embaixo da fileira de formatação, igual
+   à do NotaViva: fina, discreta, acompanha a rolagem e dá para
+   arrastar/clicar nela. Some quando a fileira cabe inteira. */
+(function(){
+  var SEL='.toolbar', WRAP='.toolbar-wrap', AFTER=false;
+  function init(){
+    var el=document.querySelector(SEL);
+    if(!el||el.dataset.barrinha)return;
+    el.dataset.barrinha='1';
+    var track=document.createElement('div');
+    track.className='toolbar-barrinha'; track.setAttribute('aria-hidden','true');
+    var thumb=document.createElement('div');
+    thumb.className='toolbar-barrinha-thumb'; track.appendChild(thumb);
+    if(AFTER){ el.parentElement.insertBefore(track, el.nextSibling); }
+    else { (el.closest(WRAP)||el.parentElement).appendChild(track); }
+    function upd(){
+      var max=el.scrollWidth-el.clientWidth;
+      if(max<=1){ track.style.display='none'; return; }
+      track.style.display='block';
+      var w=Math.max(40, track.clientWidth*el.clientWidth/el.scrollWidth);
+      thumb.style.width=w+'px';
+      thumb.style.left=((track.clientWidth-w)*(el.scrollLeft/max))+'px';
+    }
+    el.addEventListener('scroll',upd,{passive:true});
+    window.addEventListener('resize',upd);
+    setInterval(upd,700); upd();
+    track.addEventListener('pointerdown',function(e){
+      e.preventDefault();
+      var r=track.getBoundingClientRect(), max=el.scrollWidth-el.clientWidth;
+      function move(ev){ var x=Math.min(Math.max(ev.clientX-r.left,0),r.width); el.scrollLeft=max*(x/r.width); }
+      move(e);
+      function up(){ window.removeEventListener('pointermove',move); window.removeEventListener('pointerup',up); }
+      window.addEventListener('pointermove',move); window.addEventListener('pointerup',up);
+    });
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init); else init();
+  setInterval(init,1000);
+})();
+</script>
 </body>
 </html>
