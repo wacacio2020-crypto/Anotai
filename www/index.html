@@ -489,12 +489,18 @@
     window.addEventListener('resize',upd);
     setInterval(upd,700); upd();
     track.addEventListener('pointerdown',function(e){
+      if(e.button!==undefined&&e.button!==0)return;
       e.preventDefault();
       var r=track.getBoundingClientRect(), max=el.scrollWidth-el.clientWidth;
-      function move(ev){ var x=Math.min(Math.max(ev.clientX-r.left,0),r.width); el.scrollLeft=max*(x/r.width); }
-      move(e);
-      function up(){ window.removeEventListener('pointermove',move); window.removeEventListener('pointerup',up); }
-      window.addEventListener('pointermove',move); window.addEventListener('pointerup',up);
+      var tw=thumb.offsetWidth, room=Math.max(1,r.width-tw);
+      /* Pegou na bolinha: ela acompanha o mouse sem pular. Clicou na
+         trilha: a barra vai para ali e continua arrastando. */
+      var grab=(e.target===thumb)?(e.clientX-thumb.getBoundingClientRect().left):(tw/2);
+      function move(ev){ var x=Math.min(Math.max(ev.clientX-r.left-grab,0),room); el.scrollLeft=max*(x/room); }
+      move(e); track.classList.add('arrastando');
+      function up(){ track.classList.remove('arrastando');
+        window.removeEventListener('pointermove',move); window.removeEventListener('pointerup',up); window.removeEventListener('pointercancel',up); }
+      window.addEventListener('pointermove',move); window.addEventListener('pointerup',up); window.addEventListener('pointercancel',up);
     });
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init); else init();
