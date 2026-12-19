@@ -115,14 +115,18 @@
         <label>Vencimento <input id="inp-due" type="date"></label>
       </div>
       <input id="title" class="title pad" placeholder="Título" autocomplete="off" maxlength="200" aria-label="Título da nota">
-      <!-- Barra de formatação rolável de lado (espírito do NotaViva):
-           essencial primeiro, sempre visível; o restante vem depois e
-           as setinhas ‹ › só aparecem quando há botão escondido. -->
+      <!-- Barra de formatação igual à do NotaViva: fileira única rolável
+           de lado, ícones compactos em grupos separados por divisórias,
+           nesta ordem: tamanho da letra, desfazer/refazer, N I S tachado
+           marca-texto, listas/tarefa, tabela/link/imagem/anexar e o botão
+           Mais no fim. Setinhas ‹ › sobrepostas nas pontas só quando há
+           botão escondido naquela direção. O restante (inclusive as ações
+           da nota) fica no menu Mais, com nome. -->
       <div class="toolbar-wrap">
         <button type="button" class="tb-arrow tb-prev" id="tb-prev" hidden
-          title="Ver opções anteriores da barra" aria-label="Ver opções anteriores da barra de formatação">‹</button>
+          title="Rolar ferramentas para a esquerda" aria-label="Rolar ferramentas para a esquerda">‹</button>
       <div class="toolbar" id="toolbar" role="toolbar" aria-label="Formatação da nota">
-        <select id="sel-text-size" class="text-size" title="Tamanho da letra" aria-label="Tamanho da letra">
+        <select id="sel-text-size" class="text-size" title="Tamanho da letra (normal: 12)" aria-label="Tamanho da letra">
           <option value="" hidden></option>
           <option value="8">8</option><option value="9">9</option><option value="10">10</option>
           <option value="11">11</option><option value="12" selected>12</option><option value="14">14</option>
@@ -132,78 +136,68 @@
           <option value="40">40</option><option value="48">48</option><option value="56">56</option>
           <option value="64">64</option><option value="72">72</option>
         </select>
-        <button data-cmd="bold" title="Negrito (Ctrl+B)"><b>N</b></button>
-        <button data-cmd="italic" title="Itálico (Ctrl+I)"><i>I</i></button>
-        <button data-act="attach" title="Anexar arquivo">📎 Anexar</button>
-        <button type="button" data-menu="menu-insert" class="menu-btn2">Inserir ▾</button>
-        <button type="button" data-menu="menu-more" class="menu-btn2">Mais ▾</button>
-        <button type="button" data-menu="menu-note" class="menu-btn2">⋯ Nota</button>
+        <button type="button" class="tb-btn" data-xact="undo" title="Desfazer" aria-label="Desfazer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+        <button type="button" class="tb-btn" data-xact="redo" title="Refazer" aria-label="Refazer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
         <span class="sep" aria-hidden="true"></span>
-        <button data-cmd="underline" title="Sublinhado (Ctrl+U)"><u>S</u></button>
-        <button data-cmd="strikeThrough" title="Tachado"><s>Tachado</s></button>
-        <button data-cmd="insertUnorderedList" title="Lista">• Lista</button>
-        <button data-cmd="insertOrderedList" title="Lista numerada">1. Lista</button>
-        <button data-act="todo" title="Lista de tarefas">☑ Tarefa</button>
-        <button data-act="color" title="Cor do texto">Cor do texto</button>
-        <button data-act="hilite" title="Marca-texto">🖍️ Marca-texto</button>
-        <button data-xact="undo" title="Desfazer (Ctrl+Z)">↩️ Desfazer</button>
-        <button data-xact="redo" title="Refazer (Ctrl+Y)">↪️ Refazer</button>
-        <div id="menu-insert" class="menu" hidden>
-          <button data-act="image">🖼️ Imagem</button>
-          <button data-act="scan">📷 Escanear com a câmera</button>
-          <button data-act="mic">🎙️ Gravar áudio</button>
-          <button data-act="table">▦ Tabela</button>
-          <button data-act="code">&lt;/&gt; Bloco de código</button>
-          <button data-block="blockquote">❝ Citação</button>
-          <button data-act="link">🔗 Link</button>
-          <button data-act="hr">― Linha divisória</button>
-          <button data-xact="emoji">⭐ Emoji</button>
-          <button data-xact="datetime">🕒 Data e hora</button>
-        </div>
+        <button type="button" class="tb-btn" data-cmd="bold" title="Negrito (Ctrl+B)" aria-label="Negrito (Ctrl+B)"><b>N</b></button>
+        <button type="button" class="tb-btn" data-cmd="italic" title="Itálico (Ctrl+I)" aria-label="Itálico (Ctrl+I)"><i>I</i></button>
+        <button type="button" class="tb-btn" data-cmd="underline" title="Sublinhado (Ctrl+U)" aria-label="Sublinhado (Ctrl+U)"><u>S</u></button>
+        <button type="button" class="tb-btn" data-cmd="strikeThrough" title="Tachado" aria-label="Tachado"><s>T</s></button>
+        <button type="button" class="tb-btn" data-act="hilite" title="Marca-texto" aria-label="Marca-texto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg></button>
+        <span class="sep" aria-hidden="true"></span>
+        <button type="button" class="tb-btn" data-cmd="insertUnorderedList" title="Lista com marcadores" aria-label="Lista com marcadores"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/></svg></button>
+        <button type="button" class="tb-btn" data-cmd="insertOrderedList" title="Lista numerada" aria-label="Lista numerada"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6h11M10 12h11M10 18h11"/><path d="M4 6h1v4M4 10h2"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></svg></button>
+        <button type="button" class="tb-btn" data-act="todo" title="Lista de tarefas (Checklist)" aria-label="Lista de tarefas (Checklist)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m9 12 2 2 4-4"/></svg></button>
+        <span class="sep" aria-hidden="true"></span>
+        <button type="button" class="tb-btn" data-act="table" title="Tabela" aria-label="Tabela"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg></button>
+        <button type="button" class="tb-btn" data-act="link" title="Inserir link" aria-label="Inserir link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></button>
+        <button type="button" class="tb-btn" data-act="image" title="Inserir imagem" aria-label="Inserir imagem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg></button>
+        <button type="button" class="tb-btn" data-act="attach" title="Anexar arquivo" aria-label="Anexar arquivo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
+        <button type="button" data-menu="menu-more" class="tb-more" title="Mais ferramentas de formatação" aria-label="Mais ferramentas de formatação"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg><span>Mais</span></button>
         <div id="menu-more" class="menu" hidden>
-          <button data-cmd="underline"><u>S</u> Sublinhado</button>
-          <button data-cmd="insertUnorderedList">• Lista</button>
-          <button data-cmd="insertOrderedList">1. Lista numerada</button>
-          <button data-act="todo">☑ Tarefa</button>
-          <button data-xact="undo">↩️ Desfazer</button>
-          <button data-xact="redo">↪️ Refazer</button>
-          <button data-cmd="strikeThrough">Tachado</button>
           <button data-block="h1">Título 1</button>
           <button data-block="h2">Título 2</button>
           <button data-block="h3">Título 3</button>
+          <button data-block="p">¶ Parágrafo</button>
+          <button data-act="code">&lt;/&gt; Bloco de código</button>
+          <button data-block="blockquote">❝ Citação</button>
+          <button data-act="color">Cor do texto</button>
+          <button data-cmd="justifyLeft">Alinhar à esquerda</button>
+          <button data-cmd="justifyCenter">Centralizar texto</button>
+          <button data-cmd="justifyRight">Alinhar à direita</button>
           <button data-cmd="indent">Aumentar recuo</button>
           <button data-cmd="outdent">Diminuir recuo</button>
-          <button data-act="color">Cor do texto</button>
-          <button data-act="hilite">🖍️ Marca-texto</button>
-          <button data-block="p">¶ Parágrafo</button>
-          <button data-cmd="justifyLeft">Alinhar à esquerda</button>
-          <button data-cmd="justifyCenter">Centralizar</button>
-          <button data-cmd="justifyRight">Alinhar à direita</button>
-          <button data-cmd="removeFormat">Limpar formatação</button>
-          <button data-xact="find">🔎 Localizar e substituir</button>
-          <button data-xact="listen">🔊 Ouvir a nota</button>
+          <button data-act="hr">― Linha divisória</button>
+          <button data-xact="emoji">⭐ Emoji</button>
+          <button data-xact="datetime">🕒 Data e hora</button>
+          <button data-act="scan">📷 Escanear com a câmera</button>
+          <button data-act="mic">🎙️ Gravar áudio</button>
           <button data-xact="dictate">🎙️ Ditar por voz</button>
+          <button data-xact="listen">🔊 Ouvir a nota</button>
+          <button data-xact="find">🔎 Localizar e substituir</button>
           <button data-xact="focus">⛶ Modo Foco</button>
-        </div>
-        <div id="menu-note" class="menu" hidden>
-          <button data-xact="pin" id="menu-pin">📌 Fixar no topo</button>
-          <button data-xact="fav" id="menu-fav">⭐ Favoritar</button>
-          <button data-xact="done">✓ Concluir / reabrir</button>
-          <button data-xact="archive">📦 Arquivar / desarquivar</button>
-          <button data-xact="protect" id="menu-protect">🔐 Proteger nota</button>
-          <button data-xact="dup">📋 Duplicar nota</button>
-          <button data-xact="share">↗️ Compartilhar</button>
-          <button data-xact="links">🔗 Ligações [[Título]]</button>
-          <button id="btn-remind">🔔 Lembrete</button>
-          <button id="btn-hist">🕘 Versões anteriores</button>
-          <button id="btn-export-note">⤓ Exportar</button>
-          <button id="btn-trash">🗑️ Mover para a lixeira</button>
+          <button data-cmd="removeFormat">Limpar formatação</button>
+          <div class="menu-head" aria-hidden="true">Nota</div>
+          <div id="menu-note">
+            <button data-xact="pin" id="menu-pin">📌 Fixar no topo</button>
+            <button data-xact="fav" id="menu-fav">⭐ Favoritar</button>
+            <button data-xact="done">✓ Concluir / reabrir</button>
+            <button data-xact="archive">📦 Arquivar / desarquivar</button>
+            <button data-xact="protect" id="menu-protect">🔐 Proteger nota</button>
+            <button data-xact="dup">📋 Duplicar nota</button>
+            <button data-xact="share">↗️ Compartilhar</button>
+            <button data-xact="links">🔗 Ligações [[Título]]</button>
+            <button id="btn-remind">🔔 Lembrete</button>
+            <button id="btn-hist">🕘 Versões anteriores</button>
+            <button id="btn-export-note">⤓ Exportar</button>
+            <button id="btn-trash">🗑️ Mover para a lixeira</button>
+          </div>
         </div>
         <input id="file-img" type="file" accept="image/*" hidden>
         <input id="file-any" type="file" hidden>
       </div>
         <button type="button" class="tb-arrow tb-next" id="tb-next" hidden
-          title="Ver mais opções da barra" aria-label="Ver mais opções da barra de formatação">›</button>
+          title="Rolar ferramentas para a direita" aria-label="Rolar ferramentas para a direita">›</button>
       </div>
       <div id="body" class="body pad" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Texto da nota"></div>
       <div id="atts" class="atts pad"></div>

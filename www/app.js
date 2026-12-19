@@ -343,7 +343,7 @@ function applyEditState(n) {
   // Formatação/inserir travam em leitura; o menu ⋯ Nota continua
   // disponível para favoritar, lembrar, exportar, duplicar etc.
   toolbar.querySelectorAll(':scope > button, :scope > select, .menu button').forEach((el) => {
-    const noteAction = el.dataset.menu === 'menu-note' || !!el.closest('#menu-note');
+    const noteAction = el.dataset.menu === 'menu-more' || !!el.closest('#menu-note');
     el.disabled = tr || (locked && !noteAction);
   });
   body.querySelectorAll('.todo input[type=checkbox]').forEach((i) => { i.disabled = locked; });
