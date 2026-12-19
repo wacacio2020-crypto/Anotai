@@ -305,6 +305,17 @@ function togglePinFav(n, campo) {
 // sincroniza com ela e não viaja pela ponte (não entra no conteúdo comum).
 const isEditLocked = (n) => !n || !!n.trashed || n.editLocked !== false;
 const currentEditLocked = () => isEditLocked(S.notes.get(S.cur));
+// Fecha a edição sem mexer no conteúdo: só neste aparelho (put local, sem
+// mudar "updated", sem sincronizar nem avisar a ponte). Cada aparelho força
+// a leitura ao abrir a nota, ao voltar para ela e ao bloquear, então o
+// estado de edição de outro aparelho nunca reabre esta nota editando.
+function forceReading(n) {
+  if (!n || n.trashed || n.editLocked !== false) return;
+  n.editLocked = true;
+  n.editCompletedAt = now();
+  put('notes', n).catch(() => {});
+}
+const forceAllReading = () => S.notes.forEach(forceReading);
 function updateBadge(n) {
   const b = $('#badge');
   if (!b) return;
@@ -346,7 +357,7 @@ function setEditLocked(locked) {
   const n = S.notes.get(S.cur);
   if (!n || n.trashed) return;
   if (locked) {
-    flush(); // salva o que estiver pendente antes de travar
+    saveNow(); // salva o que está na tela antes de travar, mesmo sem timer pendente
     n.editLocked = true;
     n.editCompletedAt = now();
   } else {
@@ -374,8 +385,14 @@ function updateFoot(n) {
   $('#ed-foot').textContent = `Criada em ${fmt(n.created)} · Atualizada em ${fmt(n.updated)} · ${words} ${words === 1 ? 'palavra' : 'palavras'}`;
 }
 
-async function openNote(id) {
-  flush();
+// Nota existente abre SEMPRE em leitura (reabrir o app, desbloquear, trocar
+// ou voltar para ela). opts.keepEditing é só para a nota recém-criada, que
+// nasce editando, e para recarregamentos internos da nota já aberta
+// (sincronização/ponte/menu), que não são uma nova abertura pelo usuário.
+async function openNote(id, opts = {}) {
+  const prevId = S.cur;
+  flush(); // salva a nota anterior antes de sair dela
+  if (prevId && prevId !== id) forceReading(S.notes.get(prevId));
   // Nota vazia recém-criada NÃO é apagada ao sair dela: clicar em
   // "Nova nota" várias vezes seguidas cria várias notas, mesmo sem
   // mexer na anterior. Quem quiser apagar usa a lixeira.
@@ -386,10 +403,13 @@ async function openNote(id) {
     if (!ok) { app.dataset.pane = 'list'; return; }
     S.protectedOk.add(id);
   }
+  if (!opts.keepEditing) forceReading(n);
   S.cur = id;
   S.shownUpdated = n.updated;
   try { localStorage.setItem('anotai.lastNote', id); } catch (_) {}
   $('#empty').hidden = true; $('#pane').hidden = false;
+  // Abrir nota volta a barra rolável ao início: essencial visível primeiro.
+  const tb = $('#toolbar'); if (tb) tb.scrollLeft = 0;
   title.value = n.title || '';
   body.innerHTML = sanitize(n.html || '');
   fillBooks(n.bookId);
@@ -464,7 +484,7 @@ function newNote(init = {}) {
   if (n.protected) S.protectedOk.add(n.id);
   S.notes.set(n.id, n);
   put('notes', n);
-  render(); openNote(n.id);
+  render(); openNote(n.id, { keepEditing: true });
   if (init.html) { persist('notes', n); body.focus(); } else title.focus();
 }
 
@@ -830,6 +850,120 @@ $('#toolbar').addEventListener('click', async (e) => {
     default: Features.act(b.dataset.act, b);
   }
 });
+/* Barra rolável de lado: arrastar com o mouse, roda do mouse rolando
+   de lado e setinhas ‹ › nas pontas só quando há botão escondido
+   naquela direção. No toque, quem rola é a rolagem nativa da fileira.
+   As setinhas ficam fora da barra: não travam em leitura (o menu
+   ⋯ Nota continua alcançável) e não disparam formatação. */
+(function initToolbarScroll() {
+  const bar = $('#toolbar'), prev = $('#tb-prev'), next = $('#tb-next');
+  if (!bar || !prev || !next) return;
+  const maxScroll = () => Math.max(0, bar.scrollWidth - bar.clientWidth);
+  function updateArrows() {
+    const max = maxScroll();
+    const hidePrev = bar.scrollLeft <= 2, hideNext = bar.scrollLeft >= max - 2;
+    if (prev.hidden !== hidePrev) prev.hidden = hidePrev;
+    if (next.hidden !== hideNext) next.hidden = hideNext;
+  }
+  // Menu/paleta abertos são fixos na tela: quando a pessoa rola a barra
+  // de propósito (setinha, roda, arrastar, dedo), eles fecham para não
+  // ficarem soltos longe do botão que os abriu. Rolagem incidental
+  // (foco, abrir nota) não fecha menu recém-aberto.
+  const closeFloating = () => {
+    Extras.closeMenus();
+    const pal = $('#pal'); if (pal) pal.hidden = true;
+  };
+  const step = () => Math.max(180, Math.round(bar.clientWidth * 0.6));
+  // Animação própria: a rolagem suave nativa é cancelada quando a
+  // setinha aparece/some e muda a largura da fileira no meio do caminho.
+  let anim = null;
+  const stopAnim = () => { if (anim) cancelAnimationFrame(anim); anim = null; };
+  function scrollBarBy(delta) {
+    closeFloating();
+    stopAnim();
+    const target = Math.max(0, Math.min(maxScroll(), bar.scrollLeft + delta));
+    if (target === bar.scrollLeft || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      bar.scrollLeft = target; updateArrows(); return;
+    }
+    const start = bar.scrollLeft, dist = target - start, t0 = performance.now(), dur = 300;
+    const tick = (t) => {
+      const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+      bar.scrollLeft = start + dist * e;
+      if (p < 1) anim = requestAnimationFrame(tick);
+      else { anim = null; updateArrows(); }
+    };
+    anim = requestAnimationFrame(tick);
+  }
+  prev.addEventListener('click', () => scrollBarBy(-step()));
+  next.addEventListener('click', () => scrollBarBy(step()));
+  bar.addEventListener('scroll', updateArrows, { passive: true });
+  bar.addEventListener('touchmove', closeFloating, { passive: true });
+  bar.addEventListener('wheel', (e) => {
+    if (e.target.closest('.menu, select')) return; // menu rola na vertical dele
+    const max = maxScroll();
+    if (max <= 0) return;
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? bar.clientWidth : 1;
+    const delta = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * unit;
+    if (!delta) return;
+    const target = Math.max(0, Math.min(max, bar.scrollLeft + delta));
+    if (target === bar.scrollLeft) return; // já na ponta: deixa a página rolar
+    e.preventDefault();
+    stopAnim(); closeFloating();
+    bar.scrollLeft = target;
+  }, { passive: false });
+  // Arrastar com o mouse rola a fileira; clique sem arrastar continua
+  // clicando no botão (só vira arrasto depois de andar alguns pixels,
+  // e aí o clique do soltar é engolido para não formatar sem querer).
+  let drag = null, suppressClick = false;
+  bar.addEventListener('pointerdown', (e) => {
+    // Dedo rola nativo; mouse/caneta arrastam aqui. Tipo vazio
+    // (alguns ambientes) conta como mouse.
+    if (e.pointerType === 'touch' || e.button !== 0) return;
+    if (e.target.closest('.menu, select, input')) return;
+    stopAnim();
+    drag = { id: e.pointerId, x: e.clientX, left: bar.scrollLeft, moved: false };
+  });
+  bar.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x;
+    if (!drag.moved && Math.abs(dx) <= 6) return;
+    if (!drag.moved) {
+      drag.moved = true; closeFloating();
+      bar.classList.add('dragging');
+      try { bar.setPointerCapture(e.pointerId); } catch (_) {}
+    }
+    bar.scrollLeft = drag.left - dx;
+  });
+  const endDrag = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (drag.moved) {
+      suppressClick = true;
+      setTimeout(() => { suppressClick = false; }, 350);
+    }
+    drag = null;
+    bar.classList.remove('dragging');
+    updateArrows();
+  };
+  bar.addEventListener('pointerup', endDrag);
+  bar.addEventListener('pointercancel', endDrag);
+  bar.addEventListener('click', (e) => {
+    if (!suppressClick) return;
+    suppressClick = false;
+    e.preventDefault(); e.stopPropagation();
+  }, true);
+  if (window.ResizeObserver) {
+    // Adia para o próximo quadro: mostrar/esconder setinha muda a
+    // largura da fileira e não pode virar laço do observador.
+    let queued = false;
+    new ResizeObserver(() => {
+      if (queued) return; queued = true;
+      requestAnimationFrame(() => { queued = false; updateArrows(); });
+    }).observe(bar);
+  }
+  window.addEventListener('resize', updateArrows);
+  requestAnimationFrame(updateArrows);
+})();
+
 $('#file-img').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; handleImage(f); });
 $('#file-any').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; handleAttach(f); });
 
@@ -845,7 +979,13 @@ $('#btn-new2').onclick = () => newNote();
 $('#btn-menu').onclick = () => app.classList.add('side-open');
 $('#btn-search-mobile').onclick = () => { app.classList.add('side-open'); setTimeout(() => search.focus(), 80); };
 $('#scrim').onclick = () => app.classList.remove('side-open');
-$('#btn-back').onclick = () => { flush(); app.dataset.pane = 'list'; };
+$('#btn-back').onclick = () => {
+  flush();
+  const n = S.notes.get(S.cur);
+  forceReading(n);
+  if (n) applyEditState(n);
+  app.dataset.pane = 'list';
+};
 
 $('#btn-enable-edit').onclick = () => setEditLocked(false);
 $('#btn-complete-edit').onclick = () => setEditLocked(true);
@@ -1024,7 +1164,7 @@ async function bookOp(op, id) {
     liveNotes().filter((n) => n.bookId === id).forEach((n) => { n.bookId = 'default'; n.updated = now(); persist('notes', n); });
     Object.assign(b, { deleted: true, updated: now() }); persist('books', b);
     S.view = { t: 'all' }; S.listLimit = 200; render();
-    if (S.cur) openNote(S.cur);
+    if (S.cur) openNote(S.cur, { keepEditing: true });
   }
 }
 
@@ -1184,6 +1324,8 @@ async function mergeRemote(kind, docs) {
       }
       if (r.id === S.cur && S.timer) continue;
     }
+    // Sincronização não reabre a edição da nota aberta: vale o estado daqui.
+    if (kind === 'notes' && l && r.id === S.cur) r.editLocked = l.editLocked;
     map.set(r.id, r); await put(kind, r); changed = true;
     S.dirty.delete(kind + ':' + r.id);
   }
@@ -1200,7 +1342,7 @@ async function mergeRemote(kind, docs) {
       const n = S.notes.get(S.cur);
       if (!n || n.deleted) showEmpty();
       else if (n.protected && !S.protectedOk.has(S.cur)) { showEmpty(); app.dataset.pane = 'list'; }
-      else if (!S.timer && n.updated > (S.shownUpdated || 0)) openNote(S.cur);
+      else if (!S.timer && n.updated > (S.shownUpdated || 0)) openNote(S.cur, { keepEditing: true });
     }
   }
 }
@@ -1294,6 +1436,7 @@ async function boot() {
   await Promise.race([Sync.ready(), new Promise((r) => setTimeout(r, 2500))]);
   await Lock.init(cloudSecurity);
   S.unlocked = true;
+  forceAllReading(); // reabriu o app: nota existente nenhuma volta editando
   render(); showEmpty();
   if (matchMedia('(max-width:860px)').matches) app.dataset.pane = 'list';
   const ctx = {
@@ -1310,12 +1453,20 @@ async function boot() {
   Extras.init(ctx);
   Ponte.init(ctx);
   Lock.onChange((locked) => {
-    if (!locked) return;
-    flush();
+    const cur = S.notes.get(S.cur);
+    if (!locked) {
+      // Desbloqueou: a nota volta em leitura, nunca editando.
+      if (cur && !$('#pane').hidden) applyEditState(cur);
+      return;
+    }
+    // Bloqueou (manual ou por inatividade): salva o que está na tela e
+    // fecha a edição de todas as notas antes de mostrar a tela de PIN.
+    if (cur && !isEditLocked(cur)) saveNow(); else flush();
+    forceAllReading();
     S.protectedOk.clear();
     document.querySelectorAll('dialog[open]').forEach((d) => d.close());
-    const cur = S.notes.get(S.cur);
     if (cur && cur.protected) { showEmpty(); app.dataset.pane = 'list'; }
+    else if (cur && !$('#pane').hidden) applyEditState(cur);
     document.body.classList.remove('focus');
   });
   nativeChrome();

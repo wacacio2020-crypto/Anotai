@@ -140,7 +140,7 @@ function updateNote(fn, msg) {
   n.updated = Date.now();
   X.persist('notes', n);
   X.render();
-  X.openNote(n.id);
+  X.openNote(n.id, { keepEditing: true }); // recarrega a nota já aberta, sem fechar a edição
   if (msg) X.toast(msg);
 }
 const strip = (html) => { const d = document.createElement('div'); d.innerHTML = X && X.sanitize ? X.sanitize(html || '') : ''; return d.innerText || ''; };

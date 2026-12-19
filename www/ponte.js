@@ -713,7 +713,7 @@ async function applyRemoteNote(doc, localId) {
   }
   saveStore();
   X.render();
-  if (X.S.cur === String(localId)) X.openNote(String(localId));
+  if (X.S.cur === String(localId)) X.openNote(String(localId), { keepEditing: true }); // refresh da ponte não fecha a edição
 }
 function removeLocalNote(sharedId) {
   const entry = store.map[sharedId];

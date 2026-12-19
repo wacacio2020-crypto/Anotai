@@ -197,7 +197,7 @@ async function restoreVersion(id) {
   n.title = v.title; n.html = v.html; n.text = textOf(v.html); n.updated = Date.now();
   X.persist('notes', n);
   $('#dlg-hist').close();
-  X.openNote(n.id);
+  X.openNote(n.id, { keepEditing: true }); // restaurar exige edição aberta: continua editando
   X.toast('Versão restaurada ✅');
 }
 

@@ -9,6 +9,9 @@
 // - PIN errado: 1ª/2ª avisa; da 3ª, espera que dobra (30 s até 15 min), mesmo fechando o app.
 // - É uma trava de tela do aparelho; não criptografa as notas locais.
 const KEY = 'anotai.lock';
+// Padrão de fábrica do bloqueio por inatividade: 1 minuto (antes era 5).
+const AUTO_PADRAO = 1;
+const AUTO_PADRAO_ANTIGO = 5;
 const enc = new TextEncoder();
 const $ = (s) => document.querySelector(s);
 const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
@@ -26,7 +29,32 @@ let listeners = []; // avisados ao bloquear (true) e desbloquear (false)
 let cloud = null;        // { push(verifier), prove(), onAdopted() }
 let mode = 'pad';        // 'pad' | 'setup' | 'reset' | 'bio-offer'
 
-function load() { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (_) { return null; } }
+function load() {
+  let c = null;
+  try { c = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (_) { return null; }
+  if (c) migrarAuto(c);
+  return c;
+}
+// Migração do padrão antigo (5 min) para o novo (1 min), sem atropelar escolha dele:
+// - Tempo diferente de 5 (0/1/15/60) só podia ter vindo de escolha explícita no
+//   seletor (o padrão antigo era 5): respeita e marca como escolha explícita.
+// - Tempo 5 ou ausente, sem marca de escolha explícita, é tratado como padrão
+//   antigo de fábrica e vira 1 minuto. (Se ele tinha reescolhido 5 de propósito,
+//   não havia como distinguir: basta escolher 5 de novo, que aí fica marcado.)
+// - Daqui em diante setAuto() grava autoExplicit, então escolha explícita nunca
+//   é migrada de novo.
+function migrarAuto(c) {
+  if (c.autoExplicit || c.autoPadraoV === 2) return;
+  if (c.auto === undefined || c.auto === null || Number(c.auto) === AUTO_PADRAO_ANTIGO) {
+    c.auto = AUTO_PADRAO;
+    c.autoPadraoV = 2; // já migrado: não confundir o 1 novo com escolha explícita
+    save(c);
+  } else {
+    c.autoExplicit = true;
+    save(c);
+  }
+}
+const autoMins = (c) => (c && c.auto !== undefined && c.auto !== null ? Number(c.auto) : AUTO_PADRAO);
 function save(o) {
   try { if (o) localStorage.setItem(KEY, JSON.stringify(o)); else localStorage.removeItem(KEY); } catch (_) {}
 }
@@ -218,8 +246,10 @@ function show(tryBio = true) {
 
 function release() {
   clearInterval(waitTimer);
-  armIdle();
   locked = false;
+  // Arma o relógio de inatividade já desbloqueado: antes armIdle() rodava
+  // ainda com locked=true, desistia, e o app aberto sem toque nunca bloqueava.
+  armIdle();
   listeners.forEach((f) => { try { f(false); } catch (_) {} });
   typed = '';
   $('#lock').hidden = true;
@@ -264,20 +294,20 @@ async function submit() {
 function armIdle() {
   clearTimeout(idleTimer);
   const c = load();
-  const mins = c ? (c.auto ?? 5) : 5;
+  const mins = autoMins(c);
   if (!c || locked || !mins) return;
   idleTimer = setTimeout(() => { if (!locked && load()) show(false); }, mins * 60000);
 }
 function bindOnce() {
   if (bound) return;
   bound = true;
-  ['pointerdown', 'keydown', 'touchstart'].forEach((ev) =>
+  ['pointerdown', 'keydown', 'touchstart', 'wheel', 'touchmove'].forEach((ev) =>
     document.addEventListener(ev, () => { if (!locked) armIdle(); }, { passive: true }));
   document.addEventListener('visibilitychange', () => {
     const c = load();
     if (!c) return;
     if (document.hidden) { hiddenAt = Date.now(); return; }
-    if (hiddenAt && !locked && (Date.now() - hiddenAt) / 60000 >= (c.auto ?? 5)) show(false);
+    if (hiddenAt && !locked && (Date.now() - hiddenAt) / 60000 >= autoMins(c)) show(false);
     else if (!locked) armIdle();
     hiddenAt = 0;
   });
@@ -299,7 +329,7 @@ export const Lock = {
     if (c && (v.updatedAt || 0) <= (c.updatedAt || 0)) return false;
     save({
       salt: v.salt, hash: v.hash, len: v.len || 4, updatedAt: v.updatedAt || 0,
-      bio: c ? c.bio : null, auto: c ? (c.auto ?? 5) : 5,
+      bio: c ? c.bio : null, auto: autoMins(c), autoExplicit: !!(c && c.autoExplicit), autoPadraoV: c ? c.autoPadraoV : 2,
       fails: c ? (c.fails || 0) : 0, until: c ? (c.until || 0) : 0,
       cloudPending: false,
     });
@@ -350,7 +380,7 @@ export const Lock = {
     const salt = rnd(16);
     save({
       salt: b64(salt), hash: await hashPin(pin, salt), len: pin.length,
-      bio: c ? c.bio : null, auto: c ? (c.auto ?? 5) : 5,
+      bio: c ? c.bio : null, auto: autoMins(c), autoExplicit: !!(c && c.autoExplicit), autoPadraoV: c ? c.autoPadraoV : 2,
       fails: 0, until: 0, updatedAt: Date.now(), cloudPending: true,
     });
     await this.pushCloud().catch(() => false);
@@ -369,8 +399,8 @@ export const Lock = {
     save({ ...c, bio: await bioRegister() });
   },
   disableBio() { const c = load(); if (c) save({ ...c, bio: null }); },
-  setAuto(min) { const c = load(); if (c) { save({ ...c, auto: Number(min) }); armIdle(); } },
-  state: () => { const c = load(); return c ? { on: true, bio: !!c.bio, auto: c.auto ?? 5, len: c.len } : { on: false }; },
+  setAuto(min) { const c = load(); if (c) { save({ ...c, auto: Number(min), autoExplicit: true }); armIdle(); } },
+  state: () => { const c = load(); return c ? { on: true, bio: !!c.bio, auto: autoMins(c), len: c.len } : { on: false }; },
 
   // liga os botões do diálogo "Conta › Segurança"
   bindSettings(onChange) {

@@ -392,16 +392,10 @@ body.font-grande .body{font-size:14pt;line-height:1.8}
   .nt h3{padding-right:100px}
 }
 
-/* ---------- barra do editor em 1 linha, nada escondido ---------- */
+/* ---------- barra do editor em 1 linha (rolável: ver fim do arquivo) ---------- */
 .toolbar{flex-wrap:nowrap;overflow:visible;gap:3px;padding-inline:16px}
 .toolbar button{flex:none;white-space:nowrap;padding:7px 7px;font-size:.92rem}
 .toolbar .text-size{width:58px}
-.toolbar .menu button.only-narrow{display:none}
-/* editor estreito: sublinhado/listas/tarefa vão para o menu Mais */
-@media (max-width:1250px){
-  .toolbar .tb-opt{display:none}
-  .toolbar .menu button.only-narrow{display:block}
-}
 /* fim da lateral sempre visível: quem rola é a navegação */
 .side{overflow:hidden}
 .side .brand,.side .btn-new,.side .row2,.side .search,.side .side-foot{flex:none}
@@ -438,4 +432,37 @@ body.font-grande .body{font-size:14pt;line-height:1.8}
   .edit-btn{padding:7px 11px;font-size:.92rem}
   #btn-details{padding-inline:2px;white-space:nowrap}
   #btn-details .details-note{display:none}
+}
+
+/* ---------- barra de formatação rolável de lado ----------
+   Fileira única: essencial primeiro (letra por número, N, I, Anexar,
+   Inserir, Mais, ⋯ Nota); sublinhado, listas, tarefa e o restante vêm
+   depois, revelados rolando. Setinhas ‹ › nas pontas só quando há
+   botão escondido naquela direção. Cores sempre das variáveis do
+   tema ativo (50 temas harmoniosos, nenhuma cor fixa nova). */
+html,body{overflow-x:clip}
+.toolbar-wrap{display:flex;align-items:center;gap:2px;min-width:0;max-width:100%;
+  background:var(--panel);border-bottom:1px solid var(--line);padding:5px 8px 7px}
+.toolbar{flex:1 1 auto;min-width:0;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;
+  scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;
+  padding:3px 2px;border-bottom:0;background:transparent;cursor:grab}
+.toolbar::-webkit-scrollbar{display:none}
+.toolbar>*{flex:none}
+.toolbar.dragging{cursor:grabbing}
+.toolbar.dragging button{cursor:grabbing}
+.toolbar .sep{flex:none}
+.tb-arrow{flex:none;width:26px;min-height:38px;border:1px solid var(--line);border-radius:8px;
+  background:var(--sel);color:var(--txt);font-size:1.3rem;line-height:1;font-weight:700;
+  display:grid;place-items:center;padding:0 0 3px}
+.tb-arrow:hover{background:var(--hover);filter:brightness(1.08)}
+.tb-arrow:active{transform:scale(.96)}
+/* em leitura a barra continua rolável (⋯ Nota segue disponível);
+   na lixeira as setinhas acompanham o apagado da barra */
+.toolbar-wrap:has(.toolbar.off) .tb-arrow{opacity:.4}
+@media (max-width:860px){
+  .toolbar-wrap{padding:4px 4px 6px}
+  .toolbar{gap:2px}
+  .toolbar button{padding:6px 5px;min-height:36px;font-size:.86rem}
+  .toolbar .text-size{width:48px;min-height:36px;padding-left:5px}
+  .tb-arrow{width:24px;min-height:36px}
 }
