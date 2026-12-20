@@ -860,6 +860,7 @@ $('#toolbar').addEventListener('click', async (e) => {
   if (!bar || !prev || !next) return;
   const maxScroll = () => Math.max(0, bar.scrollWidth - bar.clientWidth);
   function updateArrows() {
+    if (!bar.clientWidth) return; // painel escondido: espera aparecer (observadores abaixo)
     const max = maxScroll();
     const hidePrev = bar.scrollLeft <= 2, hideNext = bar.scrollLeft >= max - 2;
     if (prev.hidden !== hidePrev) prev.hidden = hidePrev;
@@ -873,7 +874,7 @@ $('#toolbar').addEventListener('click', async (e) => {
     Extras.closeMenus();
     const pal = $('#pal'); if (pal) pal.hidden = true;
   };
-  const step = () => Math.max(180, Math.round(bar.clientWidth * 0.6));
+  const step = () => Math.max(160, Math.round(bar.clientWidth * 0.6));
   // Animação própria: a rolagem suave nativa é cancelada quando a
   // setinha aparece/some e muda a largura da fileira no meio do caminho.
   let anim = null;
@@ -894,6 +895,9 @@ $('#toolbar').addEventListener('click', async (e) => {
     };
     anim = requestAnimationFrame(tick);
   }
+  // mousedown não rouba o foco nem a seleção do editor (o clique rola igual).
+  prev.addEventListener('mousedown', (e) => e.preventDefault());
+  next.addEventListener('mousedown', (e) => e.preventDefault());
   prev.addEventListener('click', () => scrollBarBy(-step()));
   next.addEventListener('click', () => scrollBarBy(step()));
   bar.addEventListener('scroll', updateArrows, { passive: true });
@@ -961,6 +965,24 @@ $('#toolbar').addEventListener('click', async (e) => {
     }).observe(bar);
   }
   window.addEventListener('resize', updateArrows);
+  // Abrir nota (painel aparece / volta ao editor) e habilitar/concluir
+  // edição também recalculam: a › tem de estar lá já na abertura quando
+  // há o que rolar, sem depender só de rolagem/redimensionamento.
+  const scheduleUpdate = () => requestAnimationFrame(updateArrows);
+  ['#btn-enable-edit', '#btn-complete-edit'].forEach((id) => {
+    const b = $(id); if (b) b.addEventListener('click', scheduleUpdate);
+  });
+  if (window.MutationObserver) {
+    const mo = new MutationObserver(scheduleUpdate);
+    const pane = $('#pane'), appEl = $('#app'), lockEl = $('#lock');
+    if (pane) mo.observe(pane, { attributes: true, attributeFilter: ['hidden'] });
+    if (appEl) mo.observe(appEl, { attributes: true, attributeFilter: ['data-pane'] });
+    // Desbloquear (PIN/biometria): a tela de bloqueio sai e o estado
+    // das setinhas é recalculado já na volta ao editor.
+    mo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    if (lockEl) mo.observe(lockEl, { attributes: true, attributeFilter: ['hidden'] });
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(updateArrows).catch(() => {});
   requestAnimationFrame(updateArrows);
 })();
 

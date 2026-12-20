@@ -501,7 +501,10 @@ html,body{overflow-x:clip}
 .tb-arrow{position:absolute;top:50%;transform:translateY(-50%);z-index:20;
   width:22px;height:34px;min-height:34px;display:flex;align-items:center;justify-content:center;
   border:1px solid var(--line);background:var(--panel);color:var(--txt);
-  box-shadow:0 2px 8px rgba(0,0,0,.18);font-size:18px;line-height:1;padding:0 0 2px}
+  box-shadow:0 2px 8px color-mix(in srgb,var(--txt) 18%,transparent);
+  font-size:18px;line-height:1;padding:0 0 2px}
+/* hidden manda, mesmo com o display:flex acima */
+.tb-arrow[hidden]{display:none!important}
 .tb-arrow:hover{background:var(--hover);filter:none}
 .tb-arrow:active{transform:translateY(-50%) scale(.96)}
 .tb-prev{left:2px;border-radius:0 8px 8px 0}
@@ -533,14 +536,24 @@ html,body{overflow-x:clip}
   background:color-mix(in srgb, var(--mut) 80%, transparent)}
 
 /* Barrinha própria (a nativa some sobreposta no celular): fina e
-   visível embaixo da fileira, igual à do NotaViva. */
+   SEMPRE visível embaixo da fileira, igual à do NotaViva e à captura
+   do celular — inclusive no computador, onde a fileira cabe inteira
+   (aí o botão dela ocupa a largura toda). Cor sempre do tema ativo. */
 .toolbar{scrollbar-width:none!important}
 .toolbar::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
-.toolbar-barrinha{position:relative;height:6px;margin:0;border-radius:999px;flex:none;
+.toolbar-barrinha{display:block;position:relative;height:10px;margin:1px 12px 5px;border-radius:999px;
   background:transparent;cursor:pointer;touch-action:none}
-.toolbar-barrinha-thumb{position:absolute;top:0;left:0;height:6px;border-radius:999px;cursor:grab;
-  background:rgba(148,163,184,.55);transition:background .15s}
-.toolbar-barrinha:hover .toolbar-barrinha-thumb{background:rgba(148,163,184,.8)}
-.toolbar-barrinha.arrastando .toolbar-barrinha-thumb{background:rgba(100,116,139,.85);cursor:grabbing}
+.toolbar-barrinha-thumb{position:absolute;top:2px;left:0;height:6px;border-radius:999px;
+  background:color-mix(in srgb, var(--mut) 60%, transparent);cursor:grab;
+  transition:background .15s}
+.toolbar-barrinha:hover .toolbar-barrinha-thumb{
+  background:color-mix(in srgb, var(--mut) 82%, transparent)}
+.toolbar-barrinha.arrastando .toolbar-barrinha-thumb{
+  background:color-mix(in srgb, var(--mut) 95%, transparent);cursor:grabbing}
+/* Com a barrinha sempre presente (16px com as margens), as setinhas
+   ‹ › centram na fileira de botões, não no conjunto fileira+barrinha
+   (a fileira tem padding 8px em cima e 4px embaixo: -6px acerta o
+   centro dos botões, não o da caixa da fileira). */
+.toolbar-wrap .tb-arrow{top:calc(50% - 6px)}
 @media print{.toolbar-barrinha{display:none!important}}
 

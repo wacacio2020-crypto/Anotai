@@ -462,9 +462,12 @@
 <script type="module" src="app.js"></script>
 
 <script>
-/* Barrinha horizontal visível embaixo da fileira de formatação, igual
-   à do NotaViva: fina, discreta, acompanha a rolagem e dá para
-   arrastar/clicar nela. Some quando a fileira cabe inteira. */
+/* Barrinha horizontal SEMPRE visível embaixo da fileira de formatação,
+   igual à do NotaViva e à captura do celular: fina, discreta, nas
+   cores do tema, acompanha a rolagem e dá para arrastar/clicar nela
+   quando há o que rolar. No computador, onde a fileira cabe inteira,
+   ela continua na tela do mesmo jeito — o botão dela ocupa a largura
+   toda, mostrando que está tudo à vista. Nunca some. */
 (function(){
   var SEL='.toolbar', WRAP='.toolbar-wrap', AFTER=false;
   function init(){
@@ -479,8 +482,10 @@
     else { (el.closest(WRAP)||el.parentElement).appendChild(track); }
     function upd(){
       var max=el.scrollWidth-el.clientWidth;
-      if(max<=1){ track.style.display='none'; return; }
+      /* Sempre visível, mesmo cabendo tudo (computador): nesse caso o
+         botão ocupa a barrinha inteira, encostado à esquerda. */
       track.style.display='block';
+      if(max<=1){ thumb.style.width='100%'; thumb.style.left='0px'; return; }
       var w=Math.max(40, track.clientWidth*el.clientWidth/el.scrollWidth);
       thumb.style.width=w+'px';
       thumb.style.left=((track.clientWidth-w)*(el.scrollLeft/max))+'px';
@@ -492,6 +497,7 @@
       if(e.button!==undefined&&e.button!==0)return;
       e.preventDefault();
       var r=track.getBoundingClientRect(), max=el.scrollWidth-el.clientWidth;
+      if(max<=1) return; /* cabe tudo: barrinha visível, nada para rolar */
       var tw=thumb.offsetWidth, room=Math.max(1,r.width-tw);
       /* Pegou na bolinha: ela acompanha o mouse sem pular. Clicou na
          trilha: a barra vai para ali e continua arrastando. */
