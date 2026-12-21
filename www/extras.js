@@ -1,5 +1,5 @@
 // Melhorias trazidas do Caderno Verde e do NotaViva para o Anotaí:
-// 50 temas harmoniosos, menus Inserir/Mais/⋯ Nota, paleta de comandos (Ctrl+K),
+// 50 temas harmoniosos, ações da nota na fileira de formatação, paleta de comandos (Ctrl+K),
 // Nota de Hoje, estatísticas, Kanban, importar backup/.txt/.md, modelos próprios,
 // localizar e substituir, compartilhar, ouvir/ditar, Modo Foco e ligações [[Título]].
 const $ = (s) => document.querySelector(s);
@@ -114,21 +114,12 @@ function renderThemes() {
     + THEMES.map((t) => `<button type="button" data-theme="${esc(t[0])}" class="${themeName === t[0] ? 'on' : ''}"><span class="sw">${sw(t)}</span>${esc(t[0])}</button>`).join('');
 }
 
-/* ================= menus (Inserir / Mais / ⋯ Nota) ================= */
-function closeMenus() { document.querySelectorAll('.menu').forEach((m) => { m.hidden = true; }); }
-function toggleMenu(id, btn) {
-  const m = document.getElementById(id);
-  const open = m.hidden;
-  closeMenus();
-  if (!open) return;
-  m.hidden = false;
-  const r = btn.getBoundingClientRect();
-  m.style.position = 'fixed';
-  m.style.maxHeight = Math.max(180, innerHeight - 24) + 'px';
-  const w = m.offsetWidth, hgt = m.offsetHeight;
-  m.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
-  m.style.top = (r.bottom + 6 + hgt > innerHeight - 8 ? Math.max(8, r.top - hgt - 6) : r.bottom + 6) + 'px';
-}
+/* ================= fileira de formatação (sem menu vertical) =================
+   Todos os itens que ficavam no menu ··· Mais viraram íconezinhos na
+   própria fileira horizontal (ver index.html). closeMenus fica só por
+   compatibilidade com quem fecha painéis ao rolar a fileira: hoje quem
+   fecha é a paleta de cores (#pal), tratada no app.js/features.js. */
+function closeMenus() { const pal = $('#pal'); if (pal) pal.hidden = true; }
 
 /* ================= ações da nota ================= */
 const cur = () => X.S.notes.get(X.S.cur);
@@ -439,16 +430,9 @@ export const Extras = {
   closeMenus,
   init(ctx) {
     X = ctx;
-    // menus da barra do editor
-    document.querySelectorAll('[data-menu]').forEach((b) => {
-      b.addEventListener('click', (e) => { e.stopPropagation(); toggleMenu(b.dataset.menu, b); });
-    });
-    document.addEventListener('click', (e) => { if (!e.target.closest('.menu') || e.target.closest('.menu button')) closeMenus(); });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeMenus();
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); comandos(); }
     });
-    window.addEventListener('resize', closeMenus);
 
     const xact = {
       fav: () => updateNote((n) => { n.fav = !n.fav; }, null),
@@ -465,7 +449,6 @@ export const Extras = {
     const xactEdicao = new Set(['undo', 'redo', 'datetime', 'emoji', 'find', 'dictate']);
     document.querySelectorAll('[data-xact]').forEach((b) => {
       b.addEventListener('click', () => {
-        closeMenus();
         if (xactEdicao.has(b.dataset.xact) && X.isEditingLocked && X.isEditingLocked()) {
           X.toast('Habilite a edição para alterar esta nota.');
           return;
@@ -572,9 +555,15 @@ export const Extras = {
     if (fav) { fav.classList.toggle('on', !!n.fav); fav.textContent = n.fav ? '⭐ Favoritada' : '☆ Favoritar'; fav.setAttribute('aria-pressed', String(!!n.fav)); }
     const pin = $('#btn-pin');
     if (pin) { pin.classList.toggle('on', !!n.pinned); pin.textContent = n.pinned ? '📌 Fixada' : '📌 Fixar'; pin.setAttribute('aria-pressed', String(!!n.pinned)); }
-    const mf = $('#menu-fav'); if (mf) mf.textContent = n.fav ? '⭐ Desfavoritar' : '⭐ Favoritar';
-    const mp = $('#menu-pin'); if (mp) mp.textContent = n.pinned ? '📌 Desfixar' : '📌 Fixar no topo';
+    const mf = $('#menu-fav');
+    if (mf) { mf.classList.toggle('on', !!n.fav); mf.title = n.fav ? 'Desfavoritar' : 'Favoritar';
+      mf.setAttribute('aria-label', mf.title); mf.setAttribute('aria-pressed', String(!!n.fav)); }
+    const mp = $('#menu-pin');
+    if (mp) { mp.classList.toggle('on', !!n.pinned); mp.title = n.pinned ? 'Desfixar' : 'Fixar no topo';
+      mp.setAttribute('aria-label', mp.title); mp.setAttribute('aria-pressed', String(!!n.pinned)); }
     const prot = $('#menu-protect');
-    if (prot) prot.textContent = n.protected ? '🔓 Tirar proteção da nota' : '🔐 Proteger nota';
+    if (prot) { prot.classList.toggle('on', !!n.protected);
+      prot.title = n.protected ? 'Tirar proteção da nota' : 'Proteger nota';
+      prot.setAttribute('aria-label', prot.title); prot.setAttribute('aria-pressed', String(!!n.protected)); }
   },
 };

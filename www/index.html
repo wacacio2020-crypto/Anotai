@@ -115,13 +115,20 @@
         <label>Vencimento <input id="inp-due" type="date"></label>
       </div>
       <input id="title" class="title pad" placeholder="Título" autocomplete="off" maxlength="200" aria-label="Título da nota">
-      <!-- Barra de formatação igual à do NotaViva: fileira única rolável
-           de lado, ícones compactos em grupos separados por divisórias,
-           nesta ordem: tamanho da letra, desfazer/refazer, N I S tachado
-           marca-texto, listas/tarefa, tabela/link/imagem/anexar e o botão
-           Mais no fim. Setinhas ‹ › sobrepostas nas pontas só quando há
-           botão escondido naquela direção. O restante (inclusive as ações
-           da nota) fica no menu Mais, com nome. -->
+      <!-- Barra de formatação: fileira única rolável de lado, ícones
+           compactos em grupos separados por divisórias, nesta ordem:
+           tamanho da letra, desfazer/refazer, N I S tachado marca-texto,
+           listas/tarefa, tabela/link/imagem/anexar, títulos/parágrafo/
+           código/citação, cor/alinhamentos/recuos, linha/emoji/data/
+           câmera/áudio/ditar/ouvir, localizar/Modo Foco/limpar e, no
+           fim, as ações da nota (fixar, favoritar, concluir, arquivar,
+           proteger, duplicar, compartilhar, ligações, lembrete,
+           versões, exportar, lixeira). Nada de menu vertical: tudo na
+           fileira, rolando junto; o nome de cada função está no
+           title/aria-label do íconezinho. Setinhas ‹ › sobrepostas nas
+           pontas só quando há botão escondido naquela direção, e a
+           barrinha embaixo sempre visível. Painéis que um item abre
+           (cor, emoji, câmera etc.) continuam como painel. -->
       <div class="toolbar-wrap">
         <button type="button" class="tb-arrow tb-prev" id="tb-prev" hidden
           title="Rolar ferramentas para a esquerda" aria-label="Rolar ferramentas para a esquerda">‹</button>
@@ -153,46 +160,45 @@
         <button type="button" class="tb-btn" data-act="link" title="Inserir link" aria-label="Inserir link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></button>
         <button type="button" class="tb-btn" data-act="image" title="Inserir imagem" aria-label="Inserir imagem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg></button>
         <button type="button" class="tb-btn" data-act="attach" title="Anexar arquivo" aria-label="Anexar arquivo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
-        <button type="button" data-menu="menu-more" class="tb-more" title="Mais ferramentas de formatação" aria-label="Mais ferramentas de formatação"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg><span>Mais</span></button>
-        <div id="menu-more" class="menu" hidden>
-          <button data-block="h1">Título 1</button>
-          <button data-block="h2">Título 2</button>
-          <button data-block="h3">Título 3</button>
-          <button data-block="p">¶ Parágrafo</button>
-          <button data-act="code">&lt;/&gt; Bloco de código</button>
-          <button data-block="blockquote">❝ Citação</button>
-          <button data-act="color">Cor do texto</button>
-          <button data-cmd="justifyLeft">Alinhar à esquerda</button>
-          <button data-cmd="justifyCenter">Centralizar texto</button>
-          <button data-cmd="justifyRight">Alinhar à direita</button>
-          <button data-cmd="indent">Aumentar recuo</button>
-          <button data-cmd="outdent">Diminuir recuo</button>
-          <button data-act="hr">― Linha divisória</button>
-          <button data-xact="emoji">⭐ Emoji</button>
-          <button data-xact="datetime">🕒 Data e hora</button>
-          <button data-act="scan">📷 Escanear com a câmera</button>
-          <button data-act="mic">🎙️ Gravar áudio</button>
-          <button data-xact="dictate">🎙️ Ditar por voz</button>
-          <button data-xact="listen">🔊 Ouvir a nota</button>
-          <button data-xact="find">🔎 Localizar e substituir</button>
-          <button data-xact="focus">⛶ Modo Foco</button>
-          <button data-cmd="removeFormat">Limpar formatação</button>
-          <div class="menu-head" aria-hidden="true">Nota</div>
-          <div id="menu-note">
-            <button data-xact="pin" id="menu-pin">📌 Fixar no topo</button>
-            <button data-xact="fav" id="menu-fav">⭐ Favoritar</button>
-            <button data-xact="done">✓ Concluir / reabrir</button>
-            <button data-xact="archive">📦 Arquivar / desarquivar</button>
-            <button data-xact="protect" id="menu-protect">🔐 Proteger nota</button>
-            <button data-xact="dup">📋 Duplicar nota</button>
-            <button data-xact="share">↗️ Compartilhar</button>
-            <button data-xact="links">🔗 Ligações [[Título]]</button>
-            <button id="btn-remind">🔔 Lembrete</button>
-            <button id="btn-hist">🕘 Versões anteriores</button>
-            <button id="btn-export-note">⤓ Exportar</button>
-            <button id="btn-trash">🗑️ Mover para a lixeira</button>
-          </div>
-        </div>
+        <span class="sep" aria-hidden="true"></span>
+        <button type="button" class="tb-btn" data-block="h1" title="Título 1" aria-label="Título 1"><span class="tb-txt">H1</span></button>
+        <button type="button" class="tb-btn" data-block="h2" title="Título 2" aria-label="Título 2"><span class="tb-txt">H2</span></button>
+        <button type="button" class="tb-btn" data-block="h3" title="Título 3" aria-label="Título 3"><span class="tb-txt">H3</span></button>
+        <button type="button" class="tb-btn" data-block="p" title="Parágrafo" aria-label="Parágrafo"><span class="tb-txt tb-para">¶</span></button>
+        <button type="button" class="tb-btn" data-act="code" title="Bloco de código" aria-label="Bloco de código"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg></button>
+        <button type="button" class="tb-btn" data-block="blockquote" title="Citação" aria-label="Citação"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h4v4c0 3-2 5-4 6l-1-1.5C7.5 14.5 8 13.5 8 12H7zM15 7h4v4c0 3-2 5-4 6l-1-1.5c1.5-1 2-2 2-3.5h-1z" fill="currentColor" stroke="none"/></svg></button>
+        <span class="sep" aria-hidden="true"></span>
+        <button type="button" class="tb-btn" data-act="color" title="Cor do texto" aria-label="Cor do texto"><span class="tb-color-a" aria-hidden="true">A</span></button>
+        <button type="button" class="tb-btn" data-cmd="justifyLeft" title="Alinhar à esquerda" aria-label="Alinhar à esquerda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg></button>
+        <button type="button" class="tb-btn" data-cmd="justifyCenter" title="Centralizar texto" aria-label="Centralizar texto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M5 18h14"/></svg></button>
+        <button type="button" class="tb-btn" data-cmd="justifyRight" title="Alinhar à direita" aria-label="Alinhar à direita"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M10 12h10M7 18h13"/></svg></button>
+        <button type="button" class="tb-btn" data-cmd="indent" title="Aumentar recuo" aria-label="Aumentar recuo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 6h10M11 12h10M11 18h10"/><path d="m3 8 4 4-4 4"/></svg></button>
+        <button type="button" class="tb-btn" data-cmd="outdent" title="Diminuir recuo" aria-label="Diminuir recuo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 6h10M11 12h10M11 18h10"/><path d="m7 8-4 4 4 4"/></svg></button>
+        <span class="sep" aria-hidden="true"></span>
+        <button type="button" class="tb-btn" data-act="hr" title="Linha divisória" aria-label="Linha divisória"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h18"/><path d="M7 7h10M7 17h10"/></svg></button>
+        <button type="button" class="tb-btn" data-xact="emoji" title="Emoji" aria-label="Emoji"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5s1.2 1.8 3.5 1.8 3.5-1.8 3.5-1.8"/><path d="M9 9.5h.01M15 9.5h.01"/></svg></button>
+        <button type="button" class="tb-btn" data-xact="datetime" title="Data e hora" aria-label="Data e hora"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>
+        <button type="button" class="tb-btn" data-act="scan" title="Escanear com a câmera" aria-label="Escanear com a câmera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg></button>
+        <button type="button" class="tb-btn" data-act="mic" title="Gravar áudio" aria-label="Gravar áudio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></button>
+        <button type="button" class="tb-btn" data-xact="dictate" title="Ditar por voz" aria-label="Ditar por voz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></button>
+        <button type="button" class="tb-btn" data-xact="listen" title="Ouvir a nota" aria-label="Ouvir a nota"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>
+        <span class="sep" aria-hidden="true"></span>
+        <button type="button" class="tb-btn" data-xact="find" title="Localizar e substituir" aria-label="Localizar e substituir"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></button>
+        <button type="button" class="tb-btn" data-xact="focus" title="Modo Foco" aria-label="Modo Foco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+        <button type="button" class="tb-btn" data-cmd="removeFormat" title="Limpar formatação" aria-label="Limpar formatação"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V5h16v2"/><path d="M12 5v14"/><path d="m5 19 14-14"/></svg></button>
+        <span class="sep" aria-hidden="true"></span>
+        <button type="button" class="tb-btn" data-xact="pin" id="menu-pin" data-note-action="1" title="Fixar no topo" aria-label="Fixar no topo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 3h6l1 7 3 3H5l3-3z"/></svg></button>
+        <button type="button" class="tb-btn" data-xact="fav" id="menu-fav" data-note-action="1" title="Favoritar" aria-label="Favoritar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.8-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.4l6.1-.8z"/></svg></button>
+        <button type="button" class="tb-btn" data-xact="done" data-note-action="1" title="Concluir / reabrir" aria-label="Concluir / reabrir"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 5-5"/></svg></button>
+        <button type="button" class="tb-btn" data-xact="archive" data-note-action="1" title="Arquivar / desarquivar" aria-label="Arquivar / desarquivar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg></button>
+        <button type="button" class="tb-btn" data-xact="protect" id="menu-protect" data-note-action="1" title="Proteger nota" aria-label="Proteger nota"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button>
+        <button type="button" class="tb-btn" data-xact="dup" data-note-action="1" title="Duplicar nota" aria-label="Duplicar nota"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+        <button type="button" class="tb-btn" data-xact="share" data-note-action="1" title="Compartilhar" aria-label="Compartilhar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.6 6.8-4.2M8.6 13.4l6.8 4.2"/></svg></button>
+        <button type="button" class="tb-btn" data-xact="links" data-note-action="1" title="Ligações [[Título]]" aria-label="Ligações [[Título]]"><span class="tb-txt tb-links">[[ ]]</span></button>
+        <button type="button" class="tb-btn" id="btn-remind" data-note-action="1" title="Lembrete" aria-label="Lembrete"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></button>
+        <button type="button" class="tb-btn" id="btn-hist" data-note-action="1" title="Versões anteriores" aria-label="Versões anteriores"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></button>
+        <button type="button" class="tb-btn" id="btn-export-note" data-note-action="1" title="Exportar" aria-label="Exportar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 21h14"/></svg></button>
+        <button type="button" class="tb-btn" id="btn-trash" data-note-action="1" title="Mover para a lixeira" aria-label="Mover para a lixeira"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg></button>
         <input id="file-img" type="file" accept="image/*" hidden>
         <input id="file-any" type="file" hidden>
       </div>

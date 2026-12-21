@@ -283,13 +283,15 @@ function showEmpty() {
   $('#empty').hidden = false; $('#pane').hidden = true;
 }
 
-// Fixar/Favoritar com nome visível no topo do editor e no menu ⋯ Nota
+// Fixar/Favoritar com nome visível no topo do editor e íconezinho na fileira
 function refreshPinFav(n) {
   const fav = $('#btn-fav'), pin = $('#btn-pin');
   if (fav) { fav.classList.toggle('on', !!n.fav); fav.textContent = n.fav ? '⭐ Favoritada' : '☆ Favoritar'; fav.setAttribute('aria-pressed', String(!!n.fav)); }
   if (pin) { pin.classList.toggle('on', !!n.pinned); pin.textContent = n.pinned ? '📌 Fixada' : '📌 Fixar'; pin.setAttribute('aria-pressed', String(!!n.pinned)); }
-  const mf = $('#menu-fav'); if (mf) mf.textContent = n.fav ? '⭐ Desfavoritar' : '⭐ Favoritar';
-  const mp = $('#menu-pin'); if (mp) mp.textContent = n.pinned ? '📌 Desfixar' : '📌 Fixar no topo';
+  const mf = $('#menu-fav');
+  if (mf) { mf.classList.toggle('on', !!n.fav); mf.title = n.fav ? 'Desfavoritar' : 'Favoritar'; mf.setAttribute('aria-label', mf.title); mf.setAttribute('aria-pressed', String(!!n.fav)); }
+  const mp = $('#menu-pin');
+  if (mp) { mp.classList.toggle('on', !!n.pinned); mp.title = n.pinned ? 'Desfixar' : 'Fixar no topo'; mp.setAttribute('aria-label', mp.title); mp.setAttribute('aria-pressed', String(!!n.pinned)); }
 }
 function togglePinFav(n, campo) {
   if (S.cur === n.id) flush();
@@ -340,10 +342,11 @@ function applyEditState(n) {
   const toolbar = $('#toolbar');
   toolbar.classList.toggle('off', tr);
   toolbar.classList.toggle('reading', locked && !tr);
-  // Formatação/inserir travam em leitura; o menu ⋯ Nota continua
-  // disponível para favoritar, lembrar, exportar, duplicar etc.
-  toolbar.querySelectorAll(':scope > button, :scope > select, .menu button').forEach((el) => {
-    const noteAction = el.dataset.menu === 'menu-more' || !!el.closest('#menu-note');
+  // Formatação/inserir travam em leitura; as ações da nota no fim da
+  // fileira (data-note-action) continuam disponíveis para favoritar,
+  // lembrar, exportar, duplicar etc.
+  toolbar.querySelectorAll(':scope > button, :scope > select').forEach((el) => {
+    const noteAction = el.dataset.noteAction === '1';
     el.disabled = tr || (locked && !noteAction);
   });
   body.querySelectorAll('.todo input[type=checkbox]').forEach((i) => { i.disabled = locked; });
@@ -824,8 +827,8 @@ $('#toolbar').addEventListener('mousedown', (e) => { if (e.target.closest('butto
 $('#toolbar').addEventListener('click', async (e) => {
   const b = e.target.closest('button');
   if (!b || b.disabled) return;
-  // Em leitura, só as ações do menu ⋯ Nota continuam disponíveis.
-  if (currentEditLocked() && !b.closest('#menu-note')) return;
+  // Em leitura, só as ações da nota (fim da fileira) continuam disponíveis.
+  if (currentEditLocked() && b.dataset.noteAction !== '1') return;
   if (b.dataset.cmd) { restoreRange(); document.execCommand(b.dataset.cmd); saveSoon(); return; }
   if (b.dataset.block) { restoreRange(); document.execCommand('formatBlock', false, b.dataset.block); saveSoon(); return; }
   switch (b.dataset.act) {
@@ -847,14 +850,20 @@ $('#toolbar').addEventListener('click', async (e) => {
         break;
       }
       $('#file-any').click(); break;
-    default: Features.act(b.dataset.act, b);
+    // Botões sem data-act (ações da nota no fim da fileira, data-xact e
+    // os de id próprio) já foram tratados pelos seus ouvintes: não
+    // despachar Features.act(undefined), que em leitura (ou logo após
+    // mover para a lixeira) avisaria "Habilite a edição" por cima do
+    // aviso certo e apagaria o botão Desfazer.
+    default: if (b.dataset.act) Features.act(b.dataset.act, b);
   }
 });
 /* Barra rolável de lado: arrastar com o mouse, roda do mouse rolando
    de lado e setinhas ‹ › nas pontas só quando há botão escondido
    naquela direção. No toque, quem rola é a rolagem nativa da fileira.
-   As setinhas ficam fora da barra: não travam em leitura (o menu
-   ⋯ Nota continua alcançável) e não disparam formatação. */
+   As setinhas ficam fora da barra: não travam em leitura (as ações
+   da nota no fim da fileira continuam alcançáveis) e não disparam
+   formatação. */
 (function initToolbarScroll() {
   const bar = $('#toolbar'), prev = $('#tb-prev'), next = $('#tb-next');
   if (!bar || !prev || !next) return;
@@ -866,10 +875,10 @@ $('#toolbar').addEventListener('click', async (e) => {
     if (prev.hidden !== hidePrev) prev.hidden = hidePrev;
     if (next.hidden !== hideNext) next.hidden = hideNext;
   }
-  // Menu/paleta abertos são fixos na tela: quando a pessoa rola a barra
-  // de propósito (setinha, roda, arrastar, dedo), eles fecham para não
-  // ficarem soltos longe do botão que os abriu. Rolagem incidental
-  // (foco, abrir nota) não fecha menu recém-aberto.
+  // A paleta de cores aberta é fixa na tela: quando a pessoa rola a
+  // barra de propósito (setinha, roda, arrastar, dedo), ela fecha para
+  // não ficar solta longe do botão que a abriu. Rolagem incidental
+  // (foco, abrir nota) não fecha paleta recém-aberta.
   const closeFloating = () => {
     Extras.closeMenus();
     const pal = $('#pal'); if (pal) pal.hidden = true;
@@ -903,7 +912,7 @@ $('#toolbar').addEventListener('click', async (e) => {
   bar.addEventListener('scroll', updateArrows, { passive: true });
   bar.addEventListener('touchmove', closeFloating, { passive: true });
   bar.addEventListener('wheel', (e) => {
-    if (e.target.closest('.menu, select')) return; // menu rola na vertical dele
+    if (e.target.closest('select')) return; // seletor de tamanho não rola a fileira
     const max = maxScroll();
     if (max <= 0) return;
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? bar.clientWidth : 1;
@@ -923,7 +932,7 @@ $('#toolbar').addEventListener('click', async (e) => {
     // Dedo rola nativo; mouse/caneta arrastam aqui. Tipo vazio
     // (alguns ambientes) conta como mouse.
     if (e.pointerType === 'touch' || e.button !== 0) return;
-    if (e.target.closest('.menu, select, input')) return;
+    if (e.target.closest('select, input')) return;
     stopAnim();
     drag = { id: e.pointerId, x: e.clientX, left: bar.scrollLeft, moved: false };
   });
