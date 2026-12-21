@@ -364,6 +364,16 @@ export const Lock = {
   },
   hasBio: () => { const c = load(); return !!(c && c.bio); },
 
+  // Volta do "Esqueci o PIN" pelo Google nesta mesma tela (quando a
+  // janelinha foi bloqueada): identidade já provada na conta do dono,
+  // abre direto a criação do PIN novo. Só vale com a tela bloqueada.
+  provedIdentity() {
+    if (!locked) return false;
+    buildSetup(true);
+    return true;
+  },
+  showMessage(text) { if (locked) say(text, true); },
+
   // chamada antes de mostrar as notas; só resolve depois de desbloquear (ou criar o PIN)
   init(cloudVerifier) {
     bindOnce();

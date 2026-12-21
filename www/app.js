@@ -1465,6 +1465,13 @@ async function boot() {
   });
   // espera curta pela conta/prova do PIN da nuvem; offline, vale o PIN deste aparelho
   await Promise.race([Sync.ready(), new Promise((r) => setTimeout(r, 2500))]);
+  // Volta do Google por redirecionamento no "Esqueci o PIN": com a
+  // identidade provada, a tela bloqueada abre a criação do PIN novo.
+  Sync.redirectOutcome().then((o) => {
+    if (!o || o.purpose !== 'prove') return;
+    if (o.ok) Lock.provedIdentity();
+    else Lock.showMessage(o.msg || 'Não consegui confirmar a sua identidade. Use o PIN.');
+  }).catch(() => {});
   await Lock.init(cloudSecurity);
   S.unlocked = true;
   forceAllReading(); // reabriu o app: nota existente nenhuma volta editando
@@ -1483,6 +1490,20 @@ async function boot() {
   Features.init(ctx);
   Extras.init(ctx);
   Ponte.init(ctx);
+  // Volta do Google por redirecionamento (conta/Drive): só depois de
+  // desbloquear, mostra que conectou — ou o erro, sem falha silenciosa.
+  Sync.redirectOutcome().then((o) => {
+    if (!o || o.purpose === 'prove') return;
+    if (o.ok) {
+      accountUi();
+      Lock.pushCloud().catch(() => {});
+      if (o.purpose === 'drive') { toast('Google Drive conectado ✅'); backupDrive(false); }
+      else { toast('Google conectado para sincronizar ✅'); openAccount(); }
+    } else {
+      openAccount();
+      msg(o.msg || 'A conexão com o Google não foi concluída. Toque em conectar de novo.');
+    }
+  }).catch(() => {});
   Lock.onChange((locked) => {
     const cur = S.notes.get(S.cur);
     if (!locked) {

@@ -13,6 +13,31 @@ let unsubs = [];
 let started = false;
 let readyResolve = null;
 const ALLOWED_EMAIL = 'wacacio2020@gmail.com';
+// Se a janelinha do Google for bloqueada, o conectar cai sozinho para
+// abrir o Google nesta mesma tela (signInWithRedirect) e voltar. A
+// marca lembra o motivo (conta/drive/prove) para tratar a volta ao
+// carregar, sem mandar mexer em configuração do navegador.
+const REDIRECT_KEY = 'anotai-google-redirect-v1';
+let redirectOutcomePromise = null;
+let redirectOutcomeResolve = null;
+function redirectFlag() {
+  try {
+    const o = JSON.parse(localStorage.getItem(REDIRECT_KEY) || 'null');
+    if (o && Date.now() - (o.at || 0) < 2 * 3600 * 1000) return o;
+    if (o) localStorage.removeItem(REDIRECT_KEY);
+  } catch (_) { /* sem marca */ }
+  return null;
+}
+function setRedirectFlag(o) {
+  try { localStorage.setItem(REDIRECT_KEY, JSON.stringify({ at: Date.now(), phase: 'indo', ...o })); } catch (_) { /* segue */ }
+}
+function clearRedirectFlag() {
+  try { localStorage.removeItem(REDIRECT_KEY); } catch (_) { /* segue */ }
+}
+function settleRedirectOutcome(outcome) {
+  if (!redirectOutcomePromise) redirectOutcomePromise = new Promise((r) => { redirectOutcomeResolve = r; });
+  if (redirectOutcomeResolve) { const r = redirectOutcomeResolve; redirectOutcomeResolve = null; r(outcome); }
+}
 
 function saveToken(t) {
   try { sessionStorage.setItem(TOK_KEY, JSON.stringify({ t, exp: Date.now() + 55 * 60 * 1000 })); } catch (_) {}
@@ -38,8 +63,14 @@ export const Sync = {
     return this._ready;
   },
 
+  // Resultado da volta do Google por redirecionamento (null se não houve).
+  redirectOutcome() {
+    if (!redirectOutcomePromise) redirectOutcomePromise = new Promise((r) => { redirectOutcomeResolve = r; });
+    return redirectOutcomePromise;
+  },
+
   async init(cb) {
-    if (!this.enabled) { cb.onStatus('Modo local'); return; }
+    if (!this.enabled) { settleRedirectOutcome(null); cb.onStatus('Modo local'); return; }
     if (started) return;
     cb.onStatus('Conectando…');
     try {
@@ -51,11 +82,41 @@ export const Sync = {
       const app = appM.initializeApp(firebaseConfig);
       fb = { authM, fsM, auth: authM.getAuth(app), db: fsM.getFirestore(app) };
     } catch (e) {
+      const flag = redirectFlag();
+      if (flag) {
+        clearRedirectFlag();
+        settleRedirectOutcome({ purpose: flag.purpose || 'conta', ok: false, msg: 'Você voltou do Google, mas o Anotaí está sem internet agora. Conecte o Google de novo quando a internet voltar.' });
+      } else settleRedirectOutcome(null);
       cb.onStatus('Offline (as notas ficam salvas aqui)');
       window.addEventListener('online', () => this.init(cb), { once: true });
       return;
     }
     started = true;
+    // Volta do Google por redirecionamento: recolhe o resultado (e o
+    // passe do Drive) antes de ligar a escuta normal da conta.
+    const flag = redirectFlag();
+    if (flag && flag.phase === 'indo') {
+      const purpose = flag.purpose || 'conta';
+      try {
+        const res = await fb.authM.getRedirectResult(fb.auth);
+        const u = (res && res.user) || fb.auth.currentUser || null;
+        if (u && u.email && u.email.toLowerCase() !== ALLOWED_EMAIL) {
+          try { await fb.authM.signOut(fb.auth); } catch (_) { /* segue desconectado */ }
+          settleRedirectOutcome({ purpose, ok: false, msg: 'Essa conta não é a do dono do Anotaí. Nada foi sincronizado.' });
+        } else if (u) {
+          const cred = res ? fb.authM.GoogleAuthProvider.credentialFromResult(res) : null;
+          if (cred && cred.accessToken) saveToken(cred.accessToken);
+          settleRedirectOutcome({ purpose, ok: true, email: u.email });
+        } else {
+          settleRedirectOutcome({ purpose, ok: false, msg: 'A conexão com o Google não foi concluída. Toque em conectar de novo.' });
+        }
+      } catch (e) {
+        settleRedirectOutcome({ purpose, ok: false, msg: this.explain(e) });
+      }
+      clearRedirectFlag();
+    } else {
+      settleRedirectOutcome(null);
+    }
     fb.authM.onAuthStateChanged(fb.auth, async (u) => {
       if (u && u.email && u.email.toLowerCase() !== ALLOWED_EMAIL) {
         // só a conta do dono sincroniza; outra conta desconecta sem tocar nos dados
@@ -108,7 +169,7 @@ export const Sync = {
 
   // "Esqueci o PIN": prova a identidade entrando de novo na conta Google do dono
   async proveIdentity() {
-    const u = await this.signInGoogle({ promptLogin: true });
+    const u = await this.signInGoogle({ promptLogin: true, purpose: 'prove' });
     if (!u || !u.email || u.email.toLowerCase() !== ALLOWED_EMAIL) {
       try { await this.signOut(); } catch (_) {}
       throw new Error('Essa conta não é a do dono do Anotaí. Use o PIN.');
@@ -116,16 +177,35 @@ export const Sync = {
     return u;
   },
 
-  async signInGoogle(opts = {}) {
-    if (!fb) throw new Error('Sincronização não configurada (veja o README).');
-    const { GoogleAuthProvider, signInWithPopup } = fb.authM;
+  // A janelinha nasce direto no clique (sem await antes do popup, para
+  // o navegador não perder o gesto do toque). Se mesmo assim bloquear
+  // (auth/popup-blocked), cai sozinho para abrir o Google nesta mesma
+  // tela e voltar: a volta é tratada no init(), pelo motivo guardado.
+  signInGoogle(opts = {}) {
+    if (!fb) return Promise.reject(new Error('O Google ainda está carregando ou está sem internet. Confira a internet e toque de novo.'));
+    const { GoogleAuthProvider, signInWithPopup, signInWithRedirect } = fb.authM;
     const p = new GoogleAuthProvider();
     p.addScope('https://www.googleapis.com/auth/drive.file'); // só arquivos criados pelo próprio app
     p.setCustomParameters(opts.promptLogin ? { prompt: 'login' } : opts.hint && user && user.email ? { login_hint: user.email } : { prompt: 'select_account' });
-    const res = await signInWithPopup(fb.auth, p);
-    const cred = GoogleAuthProvider.credentialFromResult(res);
-    if (cred && cred.accessToken) saveToken(cred.accessToken);
-    return res.user;
+    return signInWithPopup(fb.auth, p)
+      .then((res) => {
+        const cred = GoogleAuthProvider.credentialFromResult(res);
+        if (cred && cred.accessToken) saveToken(cred.accessToken);
+        return res.user;
+      })
+      .catch(async (e) => {
+        if (e && e.code === 'auth/popup-blocked' && signInWithRedirect) {
+          setRedirectFlag({ purpose: opts.purpose || (opts.promptLogin ? 'prove' : opts.hint ? 'drive' : 'conta') });
+          try {
+            await signInWithRedirect(fb.auth, p);
+          } catch (e2) {
+            clearRedirectFlag();
+            throw e2;
+          }
+          return new Promise(() => {}); // a página está saindo para o Google
+        }
+        throw e;
+      });
   },
 
   async signInEmail(email, pass) {
@@ -144,7 +224,7 @@ export const Sync = {
   explain(e) {
     const c = (e && e.code) || '';
     const map = {
-      'auth/popup-blocked': 'O navegador bloqueou a janela de login. Libere os pop-ups e tente de novo.',
+      'auth/popup-blocked': 'O navegador bloqueou a janelinha do Google e a abertura nesta mesma tela também não deu certo. Toque de novo para tentar outra vez.',
       'auth/popup-closed-by-user': 'Login cancelado.',
       'auth/cancelled-popup-request': 'Login cancelado.',
       'auth/unauthorized-domain': 'Domínio não autorizado. No Firebase, vá em Authentication › Configurações › Domínios autorizados e adicione este endereço.',

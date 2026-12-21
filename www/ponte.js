@@ -454,13 +454,36 @@ function realBackend() {
         .catch((e) => { console.error('Ponte: falha ao iniciar a segunda conexão:', e); cb(null); });
       return () => { cancelled = true; if (unsub) unsub(); };
     },
-    async signIn() {
-      const f = await load();
-      const provider = new f.authM.GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: 'select_account', login_hint: ALLOWED_EMAIL });
-      const cred = await f.authM.signInWithPopup(f.auth, provider);
-      return cred.user;
+    // A janelinha do Google precisa nascer direto no clique: se houver
+    // um await (carregar o Firebase da rede) antes do signInWithPopup,
+    // o navegador perde o gesto do toque e bloqueia a janelinha
+    // (auth/popup-blocked). Por isso: já carregado, chama na hora, sem
+    // await antes; ainda carregando, espera e o connect() cai para o
+    // redirecionamento se o navegador bloquear.
+    signIn() {
+      const providerFor = (f) => {
+        const provider = new f.authM.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account', login_hint: ALLOWED_EMAIL });
+        return provider;
+      };
+      if (fb) return fb.authM.signInWithPopup(fb.auth, providerFor(fb)).then((cred) => cred.user);
+      return load().then((f) => f.authM.signInWithPopup(f.auth, providerFor(f))).then((cred) => cred.user);
     },
+    signInRedirect() {
+      const providerFor = (f) => {
+        const provider = new f.authM.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account', login_hint: ALLOWED_EMAIL });
+        return provider;
+      };
+      if (fb) return fb.authM.signInWithRedirect(fb.auth, providerFor(fb));
+      return load().then((f) => f.authM.signInWithRedirect(f.auth, providerFor(f)));
+    },
+    getRedirectResult() {
+      return load()
+        .then((f) => f.authM.getRedirectResult(f.auth))
+        .then((res) => (res && res.user ? res.user : null));
+    },
+    preload() { load().catch(() => {}); },
     async signOut() { const f = await load(); await f.authM.signOut(f.auth); },
     listen(col, cb, errCb) {
       let unsub = null;
@@ -525,16 +548,74 @@ function errorText(e) {
   if (code.includes('unavailable') || code.includes('network')) return 'Sem conexão com a casa comum agora. As notas ficam neste aparelho e a ponte tenta de novo quando a internet voltar.';
   if (code.includes('invalid-argument')) return 'A casa comum recusou uma nota (grande demais ou campo fora do formato). Ela continua só neste caderno.';
   if (code.includes('popup-closed') || code.includes('cancelled')) return 'A janela do Google foi fechada antes de conectar a ponte.';
-  if (code.includes('popup-blocked')) return 'O navegador bloqueou a janela do Google. Permita janelas para este site e tente de novo.';
+  if (code.includes('popup-blocked')) return 'O navegador bloqueou a janelinha do Google e a abertura nesta mesma tela também não deu certo. Toque em conectar de novo para tentar outra vez.';
   if (code.includes('resource-exhausted')) return 'A cota gratuita da casa comum acabou por hoje. A ponte pausa e volta amanhã; nada se perde.';
   return 'Não foi possível falar com a casa comum agora. Nada foi apagado; tente de novo em instantes.';
 }
 
 /* ---------------- conectar / desconectar (só dentro, depois do PIN) ---------------- */
+// Se a janelinha for bloqueada, o conectar cai sozinho para abrir o
+// Google nesta mesma tela (signInWithRedirect) e voltar para cá. A
+// marca abaixo lembra que fomos ao Google, para tratar a volta ao
+// carregar: painel reabre conectado, só depois de desbloquear o PIN.
+const REDIRECT_KEY = 'anotai-ponte-redirect-v1';
+function redirectFlag() {
+  try {
+    const o = JSON.parse(localStorage.getItem(REDIRECT_KEY) || 'null');
+    if (o && Date.now() - (o.at || 0) < 2 * 3600 * 1000) return o;
+    if (o) localStorage.removeItem(REDIRECT_KEY); // marca velha: ignora
+  } catch (e) { /* sem marca */ }
+  return null;
+}
+function setRedirectFlag(o) {
+  try { localStorage.setItem(REDIRECT_KEY, JSON.stringify(Object.assign({ at: Date.now() }, o))); } catch (e) { /* segue */ }
+}
+function clearRedirectFlag() {
+  try { localStorage.removeItem(REDIRECT_KEY); } catch (e) { /* segue */ }
+}
+let redirectHandled = false;
+async function handleRedirectReturn() {
+  if (redirectHandled) return;
+  redirectHandled = true;
+  const flag = redirectFlag();
+  if (!flag) return;
+  if (flag.phase !== 'indo') { maybeShowRedirectReturn(); return; }
+  try {
+    const user = backend().getRedirectResult ? await backend().getRedirectResult() : null;
+    if (user && String(user.email || '').toLowerCase() !== ALLOWED_EMAIL) {
+      try { await backend().signOut(); } catch (e) { /* segue desconectado */ }
+      state.user = null;
+      setRedirectFlag({ phase: 'voltou-erro', msg: 'A ponte só aceita a sua conta Google. Desconectei a conta diferente sem sincronizar nada.' });
+    } else if (user || (state.user && String(state.user.email || '').toLowerCase() === ALLOWED_EMAIL)) {
+      setRedirectFlag({ phase: 'voltou-ok' });
+    } else {
+      setRedirectFlag({ phase: 'voltou-erro', msg: 'A conexão da ponte não foi concluída no Google. Abra o painel da ponte e toque em conectar de novo.' });
+    }
+  } catch (e) {
+    console.error('Ponte: retorno do Google falhou:', e);
+    setRedirectFlag({ phase: 'voltou-erro', msg: errorText(e) });
+  }
+  maybeShowRedirectReturn();
+}
+function maybeShowRedirectReturn() {
+  const flag = redirectFlag();
+  if (!flag || flag.phase === 'indo') return;
+  if (!unlocked()) return; // espera desbloquear: Google só dentro, depois do PIN
+  if (flag.phase === 'voltou-ok' && !state.user) return; // espera a sessão confirmar
+  clearRedirectFlag();
+  if (flag.phase === 'voltou-ok') {
+    toast('🌉 Ponte conectada com a sua conta Google.');
+    openPanel();
+  } else {
+    toast('⚠️ ' + (flag.msg || 'A conexão da ponte não foi concluída. Toque em conectar de novo.'), 9000);
+    refreshPanel();
+  }
+}
 let authStarted = false;
 function startAuthWatch() {
-  if (authStarted) return;
+  if (authStarted) { handleRedirectReturn(); return; }
   authStarted = true;
+  handleRedirectReturn();
   backend().onAuth(async (user) => {
     if (user) {
       const email = String(user.email || '').toLowerCase();
@@ -552,6 +633,7 @@ function startAuthWatch() {
     }
     refreshPanel();
     maybeStart();
+    maybeShowRedirectReturn();
   });
 }
 async function connect() {
@@ -561,8 +643,25 @@ async function connect() {
     await backend().signIn();
     toast('🌉 Ponte conectada com a sua conta Google.');
   } catch (e) {
-    console.error('Ponte: conectar falhou:', e);
-    toast('⚠️ ' + errorText(e));
+    const code = e && e.code ? String(e.code) : '';
+    if (code.includes('popup-blocked') && backend().signInRedirect) {
+      // Sem mandar mexer em configuração do navegador: abre o Google
+      // nesta mesma tela e volta para cá já conectado.
+      toast('A janelinha do Google foi bloqueada. Vou abrir o Google nesta mesma tela para conectar a ponte…', 7000);
+      if (X && X.flush) { try { X.flush(); } catch (_) { /* segue */ } }
+      setRedirectFlag({ phase: 'indo' });
+      try {
+        await backend().signInRedirect();
+        return; // a página está saindo para o Google; a volta é tratada ao carregar
+      } catch (e2) {
+        clearRedirectFlag();
+        console.error('Ponte: conectar por redirecionamento falhou:', e2);
+        toast('⚠️ O navegador bloqueou a janelinha e também não consegui abrir o Google nesta tela. Confira a internet e toque em conectar de novo.', 9000);
+      }
+    } else {
+      console.error('Ponte: conectar falhou:', e);
+      toast('⚠️ ' + errorText(e));
+    }
   }
   refreshPanel();
 }
@@ -1403,6 +1502,7 @@ function refreshPanel() {
 function openPanel() {
   if (!unlocked()) { toast('Desbloqueie o Anotaí com o PIN primeiro.'); return; }
   startAuthWatch();
+  if (backend().preload) backend().preload();
   refreshPanel();
   const dlg = $('#dlg-ponte');
   if (dlg && !dlg.open) dlg.showModal();
@@ -1424,7 +1524,7 @@ export const Ponte = {
     window.AnotaiPonte = Ponte; // superfície pequena para teste e diagnóstico
     // Bloqueou: para de ouvir a casa. Desbloqueou: retoma (se ligada).
     if (X.Lock.onChange) {
-      X.Lock.onChange((locked) => { if (locked) stopListeners(); else maybeStart(); });
+      X.Lock.onChange((locked) => { if (locked) stopListeners(); else { maybeStart(); maybeShowRedirectReturn(); } });
     }
     startAuthWatch();
     maybeStart();
