@@ -3,7 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "description": "Anotaí: notas, cadernos e tarefas sincronizados (web, Android e Windows).",
+  "type": "module",
   "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node --check server.js",
+    "lint": "node --check server.js && for f in www/*.js; do node --check \"$f\" || exit 1; done",
     "serve": "npx http-server www -p 8080 -c-1",
     "android:add": "cap add android",
     "android:icons": "capacitor-assets generate --android",
@@ -12,7 +17,8 @@
   "dependencies": {
     "@capacitor/android": "^7.0.0",
     "@capacitor/core": "^7.0.0",
-    "@capacitor/status-bar": "^7.0.0"
+    "@capacitor/status-bar": "^7.0.0",
+    "express": "^5.3.0"
   },
   "devDependencies": {
     "@capacitor/assets": "^3.0.5",
