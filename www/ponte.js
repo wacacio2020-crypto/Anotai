@@ -32,7 +32,42 @@ const PONTE_CONFIG = {
   appId: '1:789954540262:web:febdd1797cd8fd44694127',
 };
 const PONTE_KEY = 'anotai-ponte-v1';
-const ALLOWED_EMAIL = 'wacacio2020@gmail.com';
+// Conta dona: guardada só como impressão digital (SHA-256), sem o e-mail escrito.
+const OWNER_HASH = '9d2d3d5a3a5b9ad7aabaf3b2d273c81418dc28e3da4ee28fd26d75729b10903e';
+function sha256Hex(text) {
+  const K = [], H = [];
+  let n = 2, found = 0, i, j;
+  const frac = (x) => ((x - Math.floor(x)) * 4294967296) | 0;
+  while (found < 64) {
+    for (i = 2; i * i <= n; i++) if (n % i === 0) break;
+    if (i * i > n) {
+      if (found < 8) H[found] = frac(Math.pow(n, 1 / 2));
+      K[found++] = frac(Math.pow(n, 1 / 3));
+    }
+    n++;
+  }
+  const bytes = Array.from(new TextEncoder().encode(text)), bits = bytes.length * 8;
+  bytes.push(128);
+  while (bytes.length % 64 !== 56) bytes.push(0);
+  for (i = 7; i >= 0; i--) bytes.push(Math.floor(bits / Math.pow(2, i * 8)) % 256);
+  const rot = (x, r) => (x >>> r) | (x << (32 - r));
+  for (let o = 0; o < bytes.length; o += 64) {
+    const w = [], v = H.slice();
+    for (i = 0; i < 64; i++) {
+      j = o + i * 4;
+      w[i] = i < 16
+        ? (bytes[j] << 24) | (bytes[j + 1] << 16) | (bytes[j + 2] << 8) | bytes[j + 3]
+        : (w[i - 16] + (rot(w[i - 15], 7) ^ rot(w[i - 15], 18) ^ (w[i - 15] >>> 3)) +
+           w[i - 7] + (rot(w[i - 2], 17) ^ rot(w[i - 2], 19) ^ (w[i - 2] >>> 10))) | 0;
+      const t1 = (v[7] + (rot(v[4], 6) ^ rot(v[4], 11) ^ rot(v[4], 25)) + ((v[4] & v[5]) ^ (~v[4] & v[6])) + K[i] + w[i]) | 0;
+      const t2 = ((rot(v[0], 2) ^ rot(v[0], 13) ^ rot(v[0], 22)) + ((v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]))) | 0;
+      v.pop(); v.unshift((t1 + t2) | 0); v[4] = (v[4] + t1) | 0;
+    }
+    for (i = 0; i < 8; i++) H[i] = (H[i] + v[i]) | 0;
+  }
+  return H.map((x) => ('00000000' + (x >>> 0).toString(16)).slice(-8)).join('');
+}
+const isOwnerEmail = (email) => sha256Hex(String(email || '').toLowerCase()) === OWNER_HASH;
 const CDN = 'https://www.gstatic.com/firebasejs/10.14.1/';
 
 let X = null; // contexto do app.js: { S, toast, persist, render, openNote, ... }
@@ -463,7 +498,7 @@ function realBackend() {
     signIn() {
       const providerFor = (f) => {
         const provider = new f.authM.GoogleAuthProvider();
-        provider.setCustomParameters({ prompt: 'select_account', login_hint: ALLOWED_EMAIL });
+        provider.setCustomParameters({ prompt: 'select_account' });
         return provider;
       };
       if (fb) return fb.authM.signInWithPopup(fb.auth, providerFor(fb)).then((cred) => cred.user);
@@ -472,7 +507,7 @@ function realBackend() {
     signInRedirect() {
       const providerFor = (f) => {
         const provider = new f.authM.GoogleAuthProvider();
-        provider.setCustomParameters({ prompt: 'select_account', login_hint: ALLOWED_EMAIL });
+        provider.setCustomParameters({ prompt: 'select_account' });
         return provider;
       };
       if (fb) return fb.authM.signInWithRedirect(fb.auth, providerFor(fb));
@@ -582,11 +617,11 @@ async function handleRedirectReturn() {
   if (flag.phase !== 'indo') { maybeShowRedirectReturn(); return; }
   try {
     const user = backend().getRedirectResult ? await backend().getRedirectResult() : null;
-    if (user && String(user.email || '').toLowerCase() !== ALLOWED_EMAIL) {
+    if (user && !isOwnerEmail(user.email)) {
       try { await backend().signOut(); } catch (e) { /* segue desconectado */ }
       state.user = null;
       setRedirectFlag({ phase: 'voltou-erro', msg: 'A ponte só aceita a sua conta Google. Desconectei a conta diferente sem sincronizar nada.' });
-    } else if (user || (state.user && String(state.user.email || '').toLowerCase() === ALLOWED_EMAIL)) {
+    } else if (user || (state.user && isOwnerEmail(state.user.email))) {
       setRedirectFlag({ phase: 'voltou-ok' });
     } else {
       setRedirectFlag({ phase: 'voltou-erro', msg: 'A conexão da ponte não foi concluída no Google. Abra o painel da ponte e toque em conectar de novo.' });
@@ -618,8 +653,7 @@ function startAuthWatch() {
   handleRedirectReturn();
   backend().onAuth(async (user) => {
     if (user) {
-      const email = String(user.email || '').toLowerCase();
-      if (email !== ALLOWED_EMAIL) {
+      if (!isOwnerEmail(user.email)) {
         try { await backend().signOut(); } catch (e) { /* segue desconectado */ }
         state.user = null;
         toast('⚠️ A ponte só aceita a sua conta Google. Desconectei a conta diferente sem sincronizar nada.');

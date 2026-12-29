@@ -12,7 +12,42 @@ let user = null;
 let unsubs = [];
 let started = false;
 let readyResolve = null;
-const ALLOWED_EMAIL = 'wacacio2020@gmail.com';
+// Conta dona: guardada só como impressão digital (SHA-256), sem o e-mail escrito.
+const OWNER_HASH = '9d2d3d5a3a5b9ad7aabaf3b2d273c81418dc28e3da4ee28fd26d75729b10903e';
+function sha256Hex(text) {
+  const K = [], H = [];
+  let n = 2, found = 0, i, j;
+  const frac = (x) => ((x - Math.floor(x)) * 4294967296) | 0;
+  while (found < 64) {
+    for (i = 2; i * i <= n; i++) if (n % i === 0) break;
+    if (i * i > n) {
+      if (found < 8) H[found] = frac(Math.pow(n, 1 / 2));
+      K[found++] = frac(Math.pow(n, 1 / 3));
+    }
+    n++;
+  }
+  const bytes = Array.from(new TextEncoder().encode(text)), bits = bytes.length * 8;
+  bytes.push(128);
+  while (bytes.length % 64 !== 56) bytes.push(0);
+  for (i = 7; i >= 0; i--) bytes.push(Math.floor(bits / Math.pow(2, i * 8)) % 256);
+  const rot = (x, r) => (x >>> r) | (x << (32 - r));
+  for (let o = 0; o < bytes.length; o += 64) {
+    const w = [], v = H.slice();
+    for (i = 0; i < 64; i++) {
+      j = o + i * 4;
+      w[i] = i < 16
+        ? (bytes[j] << 24) | (bytes[j + 1] << 16) | (bytes[j + 2] << 8) | bytes[j + 3]
+        : (w[i - 16] + (rot(w[i - 15], 7) ^ rot(w[i - 15], 18) ^ (w[i - 15] >>> 3)) +
+           w[i - 7] + (rot(w[i - 2], 17) ^ rot(w[i - 2], 19) ^ (w[i - 2] >>> 10))) | 0;
+      const t1 = (v[7] + (rot(v[4], 6) ^ rot(v[4], 11) ^ rot(v[4], 25)) + ((v[4] & v[5]) ^ (~v[4] & v[6])) + K[i] + w[i]) | 0;
+      const t2 = ((rot(v[0], 2) ^ rot(v[0], 13) ^ rot(v[0], 22)) + ((v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]))) | 0;
+      v.pop(); v.unshift((t1 + t2) | 0); v[4] = (v[4] + t1) | 0;
+    }
+    for (i = 0; i < 8; i++) H[i] = (H[i] + v[i]) | 0;
+  }
+  return H.map((x) => ('00000000' + (x >>> 0).toString(16)).slice(-8)).join('');
+}
+const isOwnerEmail = (email) => sha256Hex(String(email || '').toLowerCase()) === OWNER_HASH;
 // Se a janelinha do Google for bloqueada, o conectar cai sozinho para
 // abrir o Google nesta mesma tela (signInWithRedirect) e voltar. A
 // marca lembra o motivo (conta/drive/prove) para tratar a volta ao
@@ -100,7 +135,7 @@ export const Sync = {
       try {
         const res = await fb.authM.getRedirectResult(fb.auth);
         const u = (res && res.user) || fb.auth.currentUser || null;
-        if (u && u.email && u.email.toLowerCase() !== ALLOWED_EMAIL) {
+        if (u && u.email && !isOwnerEmail(u.email)) {
           try { await fb.authM.signOut(fb.auth); } catch (_) { /* segue desconectado */ }
           settleRedirectOutcome({ purpose, ok: false, msg: 'Essa conta não é a do dono do Anotaí. Nada foi sincronizado.' });
         } else if (u) {
@@ -118,7 +153,7 @@ export const Sync = {
       settleRedirectOutcome(null);
     }
     fb.authM.onAuthStateChanged(fb.auth, async (u) => {
-      if (u && u.email && u.email.toLowerCase() !== ALLOWED_EMAIL) {
+      if (u && u.email && !isOwnerEmail(u.email)) {
         // só a conta do dono sincroniza; outra conta desconecta sem tocar nos dados
         cb.onStatus('Conta diferente da do dono: desconectado, nada foi sincronizado.');
         try { await fb.authM.signOut(fb.auth); } catch (_) {}
@@ -170,7 +205,7 @@ export const Sync = {
   // "Esqueci o PIN": prova a identidade entrando de novo na conta Google do dono
   async proveIdentity() {
     const u = await this.signInGoogle({ promptLogin: true, purpose: 'prove' });
-    if (!u || !u.email || u.email.toLowerCase() !== ALLOWED_EMAIL) {
+    if (!u || !u.email || !isOwnerEmail(u.email)) {
       try { await this.signOut(); } catch (_) {}
       throw new Error('Essa conta não é a do dono do Anotaí. Use o PIN.');
     }

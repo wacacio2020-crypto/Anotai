@@ -1,11 +1,13 @@
 rules_version = '2';
 // Só o dono do Anotaí (conta Google verificada) lê e grava as notas e os cadernos.
+// Privacidade: a conta dona está só como impressão digital (SHA-256), sem o e-mail escrito.
+// Não cole esta cópia no console do Firebase sem testar antes no simulador de regras.
 service cloud.firestore {
   match /databases/{database}/documents {
     match /users/{uid}/{document=**} {
       allow read, write: if request.auth != null
         && request.auth.uid == uid
-        && request.auth.token.email == 'wacacio2020@gmail.com'
+        && hashing.sha256(request.auth.token.email).toHexString().lower() == '9d2d3d5a3a5b9ad7aabaf3b2d273c81418dc28e3da4ee28fd26d75729b10903e'
         && request.auth.token.email_verified == true;
     }
   }
