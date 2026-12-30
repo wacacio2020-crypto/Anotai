@@ -445,6 +445,23 @@
   </form>
 </dialog>
 
+<dialog id="dlg-delete-all" class="dlg" aria-labelledby="delete-all-title">
+  <form method="dialog">
+    <h3 id="delete-all-title">🗑️ Excluir todas as notas</h3>
+    <p id="delete-all-summary" class="muted"></p>
+    <p class="muted">Elas vão para a <b>Lixeira</b> — <b>não</b> é exclusão definitiva. Dá para restaurar depois; excluir de vez é só esvaziando a Lixeira.</p>
+    <p class="muted">🌉 Se a <b>ponte entre cadernos</b> estiver ligada neste aparelho, a ida para a lixeira pode se espalhar para os outros cadernos ligados a ela.</p>
+    <p class="muted">🔐 Notas protegidas e ainda bloqueadas (PIN/biometria) <b>não</b> serão excluídas. Desbloqueie-as antes se quiser incluí-las.</p>
+    <div class="row"><button type="button" id="delete-all-backup">💾 Fazer backup antes</button></div>
+    <label class="lbl" for="delete-all-input">Para confirmar, digite EXCLUIR:</label>
+    <input id="delete-all-input" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="EXCLUIR" aria-label="Digite EXCLUIR para confirmar">
+    <div class="row">
+      <button type="button" id="delete-all-cancel">Cancelar</button>
+      <button type="button" id="delete-all-confirm" class="danger" disabled>Excluir todas as notas</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="dlg-preview" class="dlg wide">
   <form method="dialog">
     <h3 id="preview-title">Anexo</h3>

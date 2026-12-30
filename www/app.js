@@ -240,13 +240,15 @@ function renderList() {
   $('#list-title').textContent = viewTitle();
   $('#list-count').textContent = list.length + (list.length === 1 ? ' nota' : ' notas');
   const actions = $('#list-actions');
+  // Excluir todas as notas fica sempre na barra de ações do topo da lista,
+  // visível sem precisar selecionar nota antes (a confirmação é forte).
+  const deleteAllBtn = '<button type="button" class="danger" id="delete-all-notes-btn" data-list-act="delete-all" title="Mover todas as notas para a lixeira (com confirmação)">Excluir todas as notas</button>';
+  actions.hidden = false;
   if (S.view.t === 'trash' && list.length) {
-    actions.hidden = false;
-    actions.innerHTML = '<button type="button" class="danger" data-list-act="empty-trash">Esvaziar a lixeira</button>';
+    actions.innerHTML = '<button type="button" class="danger" data-list-act="empty-trash">Esvaziar a lixeira</button>' + deleteAllBtn;
   } else if (S.view.t === 'all' && !S.q && liveNotes().some((n) => !n.trashed && isEmpty(n))) {
-    actions.hidden = false;
-    actions.innerHTML = '<button type="button" data-list-act="clean-empty">🧹 Limpar notas vazias</button>';
-  } else { actions.hidden = true; actions.innerHTML = ''; }
+    actions.innerHTML = '<button type="button" data-list-act="clean-empty">🧹 Limpar notas vazias</button>' + deleteAllBtn;
+  } else { actions.innerHTML = deleteAllBtn; }
   if (!list.length) {
     notesEl.innerHTML = `<div class="empty-list"><div class="big">${S.q ? '🔍' : S.view.t === 'trash' ? '🗑️' : '📝'}</div>
       <p>${S.q ? 'Nada encontrado.' : S.view.t === 'trash' ? 'A lixeira está vazia.' : 'Nenhuma nota aqui ainda.'}</p>
@@ -1115,8 +1117,65 @@ document.addEventListener('pointerup', () => {
   toast('Ordem manual salva ⠿', 1500);
 });
 
+/* Excluir todas as notas: mesmo caminho da exclusão de uma nota e da
+   limpeza de vazias — marca trashed e persiste (nuvem/ponte recebem a
+   ida para a lixeira, nunca um apagamento direto do armazenamento).
+   Notas protegidas ainda bloqueadas ficam; já na lixeira não são
+   tocadas (definitivo continua sendo só o Esvaziar a lixeira). */
+function deleteAllCounts() {
+  const active = liveNotes().filter((n) => !n.trashed);
+  const locked = active.filter((n) => n.protected && !S.protectedOk.has(n.id));
+  return {
+    active: active.length,
+    locked: locked.length,
+    deletable: active.length - locked.length,
+    trashed: liveNotes().filter((n) => n.trashed).length,
+  };
+}
+function openDeleteAllNotes() {
+  const c = deleteAllCounts();
+  if (!c.active) { toast('Não há notas fora da lixeira para excluir.'); return; }
+  if (!c.deletable) {
+    toast(`Só restam ${c.locked} nota(s) protegida(s) e bloqueada(s). Desbloqueie-as antes para poder excluí-las.`, 6000);
+    return;
+  }
+  $('#delete-all-summary').textContent =
+    `${c.deletable} nota(s) serão movidas para a Lixeira` +
+    (c.locked ? `; ${c.locked} nota(s) protegida(s) e bloqueada(s) ficarão onde estão` : '') +
+    (c.trashed ? `; ${c.trashed} nota(s) já na Lixeira não serão tocadas` : '') + '.';
+  const inp = $('#delete-all-input');
+  inp.value = '';
+  $('#delete-all-confirm').disabled = true;
+  const dlg = $('#dlg-delete-all');
+  if (!dlg.open) dlg.showModal();
+  setTimeout(() => inp.focus(), 50);
+}
+$('#delete-all-input').addEventListener('input', (e) => {
+  $('#delete-all-confirm').disabled = e.target.value.trim() !== 'EXCLUIR';
+});
+$('#delete-all-input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); $('#delete-all-confirm').click(); }
+});
+$('#delete-all-cancel').onclick = () => $('#dlg-delete-all').close();
+$('#delete-all-backup').onclick = () => $('#btn-export').click();
+$('#delete-all-confirm').onclick = () => {
+  if ($('#delete-all-input').value.trim() !== 'EXCLUIR') return;
+  flush();
+  const targets = liveNotes().filter((n) => !n.trashed && !(n.protected && !S.protectedOk.has(n.id)));
+  const lockedLeft = liveNotes().filter((n) => !n.trashed && n.protected && !S.protectedOk.has(n.id)).length;
+  const t = now();
+  targets.forEach((n) => { n.trashed = true; n.updated = t; persist('notes', n); });
+  $('#dlg-delete-all').close();
+  if (S.cur && targets.some((n) => n.id === S.cur)) { showEmpty(); app.dataset.pane = 'list'; }
+  render();
+  toast(`🗑️ ${targets.length} nota(s) movida(s) para a Lixeira.` +
+    (lockedLeft ? ` ${lockedLeft} nota(s) protegida(s) e bloqueada(s) ficaram.` : '') +
+    ' Para apagar de vez, esvazie a Lixeira.', 8000);
+};
+
 $('#list-actions').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-list-act]'); if (!b) return;
+  if (b.dataset.listAct === 'delete-all') { openDeleteAllNotes(); return; }
   if (b.dataset.listAct === 'empty-trash') {
     const lixo = liveNotes().filter((n) => n.trashed);
     if (!(await askConfirm('Esvaziar a lixeira?', `Excluir ${lixo.length} nota(s) para sempre? Os anexos delas no Drive também serão apagados.`, 'Esvaziar'))) return;
